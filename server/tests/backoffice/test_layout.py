@@ -36,6 +36,8 @@ class TestLayoutContentSwap:
         assert response.status_code == 200
         assert "<html" in response.text
         assert response.text.count('id="content"') == 1
+        assert 'id="menu"' in response.text
+        assert 'id="menu" hx-swap-oob="true"' not in response.text
         assert 'id="toast"' in response.text
         assert response.headers["cache-control"] == "private, no-store"
         assert "HX-Request" in response.headers["vary"]
@@ -60,6 +62,7 @@ class TestLayoutContentSwap:
         assert 'id="content"' not in response.text
         assert "Dashboard" in response.text
         assert 'id="menu"' in response.text
+        assert 'hx-swap-oob="true"' in response.text
         assert 'id="page_title"' in response.text
         assert 'id="toast"' in response.text
 

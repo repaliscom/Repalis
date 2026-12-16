@@ -59,32 +59,30 @@ def metric_card(
         "neutral": "text-base-content/50",
     }
 
-    padding_class = "p-3" if compact else "p-4"
+    padding_class = "p-4" if compact else "p-5"
 
     with tag.div(
-        classes=f"card border {padding_class} {variant_classes[variant]}",
+        classes=f"card rounded-2xl border border-base-200 bg-base-100 {padding_class}",
         **kwargs,
     ):
-        with tag.div(classes="flex flex-col gap-1"):
+        with tag.div(classes="flex flex-col gap-2"):
             # Label
-            with tag.div(
-                classes="text-xs uppercase font-semibold text-base-content/60"
-            ):
+            with tag.div(classes="text-sm font-medium text-base-content/60"):
                 text(label)
 
             # Value with optional trend
             with tag.div(classes="flex items-baseline gap-2"):
-                size_class = "text-xl" if compact else "text-3xl"
-                with tag.div(classes=f"{size_class} font-bold font-mono"):
+                size_class = "text-2xl" if compact else "text-3xl"
+                with tag.div(classes=f"{size_class} font-normal tracking-tight tabular-nums"):
                     text(str(value))
 
                 if trend:
-                    with tag.span(classes=f"text-lg {trend_colors[trend]}"):
+                    with tag.span(classes=f"text-base {trend_colors[trend]}"):
                         text(trend_icons[trend])
 
             # Optional subtitle
             if subtitle:
-                with tag.div(classes="text-sm text-base-content/70"):
+                with tag.div(classes="text-xs text-base-content/50"):
                     text(subtitle)
 
             # Allow additional content

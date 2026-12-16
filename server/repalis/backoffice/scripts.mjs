@@ -95,3 +95,29 @@ const formPostSSE = (formElement, target) => {
 };
 
 window.formPostSSE = formPostSSE;
+
+const THEME_STORAGE_KEY = "repalis-backoffice-theme";
+
+const applyTheme = (theme) => {
+  const resolved = theme === "repalis-light" ? "repalis-light" : "repalis-dark";
+  const root = document.documentElement;
+  root.setAttribute("data-theme", resolved);
+  root.classList.toggle("dark", resolved === "repalis-dark");
+};
+
+applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || "repalis-dark");
+
+document.addEventListener("click", (event) => {
+  const toggleBtn = event.target.closest("[data-theme-toggle]");
+  if (!toggleBtn) {
+    return;
+  }
+  const current = document.documentElement.getAttribute("data-theme");
+  const next = current === "repalis-light" ? "repalis-dark" : "repalis-light";
+  localStorage.setItem(THEME_STORAGE_KEY, next);
+  applyTheme(next);
+});
+
+document.addEventListener("htmx:afterSwap", () => {
+  applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || "repalis-dark");
+});

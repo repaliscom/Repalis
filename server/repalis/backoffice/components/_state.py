@@ -123,12 +123,12 @@ def card(
         ...     with tag.p():
         ...         text("Card content")
     """
-    card_classes = ["card", "bg-base-100"]
+    card_classes = ["card", "bg-base-100", "rounded-2xl"]
 
     if bordered:
-        card_classes.append("border border-base-300")
+        card_classes.append("border border-base-200")
 
-    padding_class = "p-4" if not compact else "p-3"
+    padding_class = "p-5" if not compact else "p-3.5"
     card_classes.append(padding_class)
 
     # Merge additional classes from kwargs if provided

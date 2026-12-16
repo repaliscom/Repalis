@@ -359,7 +359,7 @@ class DescriptionListSocialsItem[M](DescriptionListItem[M]):
 
             # Show message if no social links
             if not socials and not twitter_username:
-                with tag.span(classes="text-gray-500 italic"):
+                with tag.span(classes="text-base-content/50 italic"):
                     text("No social links available")
 
         return None
@@ -391,12 +391,17 @@ class DescriptionList[M]:
             request: The FastAPI request object for URL generation.
             data: The data object to display information from.
         """
-        with tag.dl(classes="divide-y divide-gray-100"):
-            with tag.div(classes="px-4 py-6 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0"):
+        with tag.div(classes="rounded-2xl border border-base-200 bg-base-100 px-5"):
+            with tag.dl(classes="divide-y divide-base-200"):
                 for item in self.items:
-                    with tag.dt(classes="text-sm/6 font-medium"):
-                        text(item.label)
-                        with tag.dd(classes="mt-1 text-sm/6 sm:col-span-2 sm:mt-0"):
+                    with tag.div(
+                        classes="py-3.5 sm:grid sm:grid-cols-3 sm:gap-4 items-center"
+                    ):
+                        with tag.dt(classes="text-sm font-medium text-base-content/60"):
+                            text(item.label)
+                        with tag.dd(
+                            classes="mt-1 text-sm text-base-content sm:col-span-2 sm:mt-0"
+                        ):
                             with item._do_render(request, data):
                                 pass
         yield

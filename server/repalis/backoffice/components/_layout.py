@@ -4,6 +4,8 @@ from collections.abc import Generator, Sequence
 from fastapi import Request
 from tagflow import tag, text
 
+from repalis.config import settings
+
 from ..static_urls import static_url
 from ._base import base, title
 from ._navigation import NavigationItem
@@ -14,19 +16,22 @@ def content(
     request: Request,
     breadcrumbs: Sequence[tuple[str, str]],
 ) -> Generator[None]:
-    with tag.div(classes="breadcrumbs text-sm"):
-        with tag.ul():
-            for title, href in [
-                (
-                    "Repalis Backoffice",
-                    str(request.url_for("index")),
-                ),
-                *breadcrumbs,
-            ]:
-                with tag.li():
-                    with tag.a(href=href):
-                        text(title)
-        yield
+    if breadcrumbs:
+        with tag.div(classes="mb-5 flex items-center gap-1.5 text-xs text-base-content/50"):
+            with tag.a(
+                href=str(request.url_for("index")),
+                classes="hover:text-base-content transition-colors",
+            ):
+                text("Backoffice")
+            for crumb_title, href in breadcrumbs:
+                with tag.span(classes="icon-chevron-right text-[12px] opacity-50"):
+                    pass
+                with tag.a(
+                    href=href,
+                    classes="hover:text-base-content transition-colors truncate max-w-[260px]",
+                ):
+                    text(crumb_title)
+    yield
 
 
 @contextlib.contextmanager
@@ -34,8 +39,17 @@ def menu(
     request: Request,
     navigation: list[NavigationItem],
     active_route_name: str,
+    *,
+    oob: bool = True,
 ) -> Generator[None]:
-    with tag.ul(classes="menu w-full", id="menu", hx_swap_oob="true"):
+    menu_attrs: dict[str, str] = {}
+    if oob:
+        menu_attrs["hx_swap_oob"] = "true"
+    with tag.ul(
+        classes="menu w-full gap-0.5 p-0",
+        id="menu",
+        **menu_attrs,
+    ):
         for item in navigation:
             with item.render(request, active_route_name):
                 pass
@@ -61,7 +75,7 @@ def layout(
     navigation: list[NavigationItem],
     active_route_name: str,
 ) -> Generator[None]:
-    title_parts = [title for title, href in breadcrumbs]
+    title_parts = [crumb_title for crumb_title, _ in breadcrumbs]
     if _is_content_swap_request(request):
         with content(request, breadcrumbs):
             yield
@@ -72,27 +86,56 @@ def layout(
         return
 
     with base(request, title_parts):
-        with tag.div(classes="drawer lg:drawer-open"):
+        with tag.div(classes="drawer lg:drawer-open repalis-canvas min-h-screen"):
             with tag.input(id="menu-toggle", type="checkbox", classes="drawer-toggle"):
                 pass
-            with tag.main(classes="drawer-content"):
-                with tag.div(classes="flex flex-row items-center"):
+
+            # Right Content Pane (matches Seller Dashboard rounded floating shell)
+            with tag.main(
+                classes="drawer-content flex min-w-0 flex-1 flex-col lg:py-2 lg:pr-2"
+            ):
+                # Mobile header matching DashboardLayout.tsx MobileNav
+                with tag.div(
+                    classes="sticky top-0 z-20 flex w-full items-center justify-between border-b border-base-200 bg-base-100 px-4 py-3 lg:hidden"
+                ):
+                    with tag.a(
+                        href=str(request.url_for("index")),
+                        classes="flex items-center gap-2",
+                    ):
+                        with tag.img(
+                            src=static_url(request, "logo.light.svg"),
+                            classes="h-6 dark:hidden",
+                        ):
+                            pass
+                        with tag.img(
+                            src=static_url(request, "logo.dark.svg"),
+                            classes="h-6 hidden dark:block",
+                        ):
+                            pass
+                        with tag.span(classes="text-xs font-medium text-base-content/50"):
+                            text("Backoffice")
                     with tag.label(
-                        classes="btn btn-ghost drawer-button lg:hidden",
+                        classes="btn btn-ghost btn-sm drawer-button",
                         **{"for": "menu-toggle"},
                     ):
-                        with tag.div(classes="icon-menu"):
+                        with tag.div(classes="icon-menu text-base"):
                             pass
-                with tag.div(classes="flex flex-col gap-4 p-4"):
+
+                # Floating rounded card container matching Seller Dashboard DashboardBody
+                with tag.div(
+                    classes="repalis-main-shell flex flex-1 flex-col border-0 lg:rounded-2xl lg:border px-5 py-6 md:px-8 md:py-8 min-w-0"
+                ):
                     with tag.div(
                         id="content",
-                        classes="h-full w-full",
+                        classes="h-full w-full max-w-[1440px] mx-auto",
                         hx_boost="true",
                         hx_target="#content",
                     ):
                         with content(request, breadcrumbs):
                             yield
-            with tag.aside(classes="drawer-side"):
+
+            # Left Sidebar matching Seller Dashboard DashboardSidebar.tsx
+            with tag.aside(classes="drawer-side z-30"):
                 with tag.label(
                     classes="drawer-overlay",
                     **{"for": "menu-toggle"},
@@ -100,26 +143,58 @@ def layout(
                     pass
 
                 with tag.div(
-                    classes="bg-base-200 text-base-content min-h-full w-60 p-4 flex flex-col gap-4",
+                    classes="repalis-sidebar min-h-full lg:h-screen lg:sticky lg:top-0 w-60 px-3 py-3 flex flex-col justify-between gap-2 overflow-y-auto",
                     hx_boost="true",
                     hx_target="#content",
                 ):
-                    with tag.a(
-                        href=str(request.url_for("index")),
-                        classes="flex justify-center",
+                    with tag.div(classes="flex flex-col gap-3"):
+                        # Top Logo Header
+                        with tag.div(classes="flex items-center justify-between px-2 pt-1"):
+                            with tag.a(
+                                href=str(request.url_for("index")),
+                                classes="flex items-center gap-2.5",
+                            ):
+                                with tag.img(
+                                    src=static_url(request, "logo.light.svg"),
+                                    classes="h-6 dark:hidden",
+                                ):
+                                    pass
+                                with tag.img(
+                                    src=static_url(request, "logo.dark.svg"),
+                                    classes="h-6 hidden dark:block",
+                                ):
+                                    pass
+                            with tag.span(
+                                classes="rounded-md border border-base-300 bg-base-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-base-content/60"
+                            ):
+                                text("Local · Admin" if settings.is_development() else "Admin")
+
+                        # Sidebar Navigation Menu
+                        with menu(request, navigation, active_route_name, oob=False):
+                            pass
+
+                    # Sidebar Footer (Theme toggle + Auth Logout)
+                    with tag.div(
+                        classes="mt-auto border-t border-base-200 pt-3 flex flex-col gap-1"
                     ):
-                        with tag.img(
-                            src=static_url(request, "logo.light.svg"),
-                            classes="h-8 dark:hidden",
+                        with tag.button(
+                            type="button",
+                            data_theme_toggle="true",
+                            classes="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-base-content/60 hover:bg-base-200 hover:text-base-content transition-colors cursor-pointer",
                         ):
-                            pass
-                        with tag.img(
-                            src=static_url(request, "logo.dark.svg"),
-                            classes="h-8 dark:block hidden",
+                            with tag.span(classes="icon-sun-moon text-sm"):
+                                pass
+                            with tag.span():
+                                text("Toggle Theme")
+                        with tag.a(
+                            href=str(request.url_for("backoffice:logout")),
+                            hx_boost="false",
+                            classes="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-base-content/60 hover:bg-base-200 hover:text-base-content transition-colors",
                         ):
-                            pass
-                    with menu(request, navigation, active_route_name):
-                        pass
+                            with tag.span(classes="icon-log-out text-sm"):
+                                pass
+                            with tag.span():
+                                text("Sign out")
 
 
 __all__ = ["layout"]

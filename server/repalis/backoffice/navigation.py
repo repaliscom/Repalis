@@ -1,57 +1,116 @@
 from .components import navigation
 
 NAVIGATION = [
-    navigation.NavigationItem("Users", "users:list", active_route_name_prefix="users:"),
+    navigation.NavigationItem(
+        "Overview",
+        "index",
+        icon="icon-layout-dashboard",
+    ),
     navigation.NavigationItem(
         "Organizations",
         "organizations:list",
         active_route_name_prefix="organizations",
+        icon="icon-building-2",
+        section="Platform",
     ),
     navigation.NavigationItem(
-        "Customers", "customers:list", active_route_name_prefix="customers:"
+        "Users",
+        "users:list",
+        active_route_name_prefix="users:",
+        icon="icon-users",
     ),
     navigation.NavigationItem(
-        "Benefits", "benefits:list", active_route_name_prefix="benefits:"
+        "Customers",
+        "customers:list",
+        active_route_name_prefix="customers:",
+        icon="icon-users",
     ),
     navigation.NavigationItem(
-        "Products", "products:list", active_route_name_prefix="products:"
-    ),
-    navigation.NavigationItem("Files", "files:list", active_route_name_prefix="files:"),
-    navigation.NavigationItem(
-        "Subscriptions", "subscriptions:list", active_route_name_prefix="subscriptions:"
-    ),
-    navigation.NavigationItem(
-        "Orders", "orders:list", active_route_name_prefix="orders:"
+        "Products",
+        "products:list",
+        active_route_name_prefix="products:",
+        icon="icon-package",
+        section="Catalog",
     ),
     navigation.NavigationItem(
-        "Payouts", "payouts:list", active_route_name_prefix="payouts:"
+        "Benefits",
+        "benefits:list",
+        active_route_name_prefix="benefits:",
+        icon="icon-gift",
+    ),
+    navigation.NavigationItem(
+        "Files",
+        "files:list",
+        active_route_name_prefix="files:",
+        icon="icon-file",
+    ),
+    navigation.NavigationItem(
+        "Orders",
+        "orders:list",
+        active_route_name_prefix="orders:",
+        icon="icon-shopping-bag",
+        section="Sales & Finance",
+    ),
+    navigation.NavigationItem(
+        "Subscriptions",
+        "subscriptions:list",
+        active_route_name_prefix="subscriptions:",
+        icon="icon-repeat",
+    ),
+    navigation.NavigationItem(
+        "Payouts",
+        "payouts:list",
+        active_route_name_prefix="payouts:",
+        icon="icon-wallet",
     ),
     navigation.NavigationItem(
         "Payout Accounts",
         "payout_accounts:list",
         active_route_name_prefix="payout_accounts:",
+        icon="icon-landmark",
     ),
     navigation.NavigationItem(
         "Migrations",
         "merchant_migrations:list",
         active_route_name_prefix="merchant_migrations:",
+        icon="icon-arrow-left-right",
+        section="Operations",
     ),
     navigation.NavigationItem(
-        "Email Logs", "email_logs:list", active_route_name_prefix="email_logs:"
+        "Email Logs",
+        "email_logs:list",
+        active_route_name_prefix="email_logs:",
+        icon="icon-mail",
     ),
     navigation.NavigationItem(
         "External Events",
         "external_events:list",
         active_route_name_prefix="external_events:",
-    ),
-    navigation.NavigationItem("Tasks", "tasks:list", active_route_name_prefix="tasks:"),
-    navigation.NavigationItem(
-        "Webhooks", "webhooks:list", active_route_name_prefix="webhooks:"
+        icon="icon-activity",
     ),
     navigation.NavigationItem(
-        "Feedback", "feedbacks:list", active_route_name_prefix="feedbacks:"
+        "Tasks",
+        "tasks:list",
+        active_route_name_prefix="tasks:",
+        icon="icon-cpu",
     ),
     navigation.NavigationItem(
-        "Cases", "support_cases:list", active_route_name_prefix="support_cases:"
+        "Webhooks",
+        "webhooks:list",
+        active_route_name_prefix="webhooks:",
+        icon="icon-webhook",
+    ),
+    navigation.NavigationItem(
+        "Cases",
+        "support_cases:list",
+        active_route_name_prefix="support_cases:",
+        icon="icon-life-buoy",
+        section="Support",
+    ),
+    navigation.NavigationItem(
+        "Feedback",
+        "feedbacks:list",
+        active_route_name_prefix="feedbacks:",
+        icon="icon-message-square",
     ),
 ]

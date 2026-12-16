@@ -615,9 +615,7 @@ class Datatable[M, PE: StrEnum]:
             sorting: Current sorting configuration for sortable columns.
             If None, no sorting controls are rendered.
         """
-        with tag.div(
-            classes="overflow-x-auto rounded-box bg-base-100 border-1 border-base-200"
-        ):
+        with tag.div(classes="repalis-table-wrap"):
             with tag.table(classes="table table-auto"):
                 with tag.thead():
                     with tag.tr():
@@ -637,7 +635,7 @@ class Datatable[M, PE: StrEnum]:
                                             request, sorting, column
                                         )
                                     ),
-                                    classes="flex gap-1",
+                                    classes="inline-flex items-center gap-1 hover:text-base-content transition-colors",
                                 ):
                                     text(column.label)
                                     column_sort = self._get_column_sort(sorting, column)
@@ -651,7 +649,7 @@ class Datatable[M, PE: StrEnum]:
                     if not items:
                         with tag.tr():
                             with tag.td(
-                                classes="text-2xl h-96 text-gray-500 text-center my-10",
+                                classes="text-sm h-48 text-base-content/50 text-center",
                                 colspan=len(self.columns),
                             ):
                                 text(self.empty_message)
@@ -795,12 +793,12 @@ def _pagination_controls(
             **{**request.query_params, "page": pagination.page - 1}
         )
 
-    with tag.div(classes="flex justify-between"):
-        with tag.div(classes="text-sm"):
+    with tag.div(classes="flex items-center justify-between pt-2"):
+        with tag.div(classes="text-xs text-base-content/60"):
             yield
-        with tag.div(classes="join grid grid-cols-2"):
+        with tag.div(classes="flex items-center gap-2"):
             with tag.a(
-                classes="join-item btn",
+                classes="btn btn-secondary btn-sm",
                 href=str(previous_url) if previous_url else "",
             ):
                 if previous_url is None:
@@ -810,7 +808,7 @@ def _pagination_controls(
                     attr("hx-target", hx_target)
                 text("Previous")
             with tag.a(
-                classes="join-item btn",
+                classes="btn btn-secondary btn-sm",
                 href=str(next_url) if next_url else "",
             ):
                 if next_url is None:

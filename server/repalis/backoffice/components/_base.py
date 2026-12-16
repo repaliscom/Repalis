@@ -10,18 +10,15 @@ from ..static_urls import static_url
 
 
 def _environment_banner() -> None:
-    if settings.is_production():
+    if not settings.is_sandbox():
         return
-    label = "LOCAL" if settings.is_development() else settings.ENV.value.upper()
-    color_classes = (
-        "bg-warning text-warning-content"
-        if settings.is_sandbox()
-        else "bg-info text-info-content"
-    )
     with tag.div(
-        classes=f"w-full text-center text-xs font-semibold uppercase tracking-widest py-1 {color_classes}"
+        classes="w-full flex items-center justify-center py-1 px-3 border-b border-base-200 repalis-canvas"
     ):
-        text(label)
+        with tag.span(
+            classes="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest"
+        ):
+            text("SANDBOX ENVIRONMENT")
 
 
 @contextlib.contextmanager
@@ -35,7 +32,7 @@ def title(title_parts: Sequence[str]) -> Generator[None]:
 
 @contextlib.contextmanager
 def base(request: Request, title_parts: Sequence[str]) -> Generator[None]:
-    with tag.html(lang="en"):
+    with tag.html(lang="en", data_theme="repalis-dark", classes="dark antialiased"):
         with tag.head():
             with tag.meta(charset="utf-8"):
                 pass
@@ -78,7 +75,7 @@ def base(request: Request, title_parts: Sequence[str]) -> Generator[None]:
                 end
                 """)
 
-        with tag.body():
+        with tag.body(classes="repalis-canvas min-h-screen antialiased"):
             _environment_banner()
             yield
 
@@ -86,7 +83,7 @@ def base(request: Request, title_parts: Sequence[str]) -> Generator[None]:
                 pass
 
             with tag.div(
-                classes="absolute z-40 bottom-1 right-1 hidden",
+                classes="fixed z-40 bottom-3 right-3 hidden rounded-full bg-base-200 border border-base-300 p-2 shadow-md",
                 _="""
                 on htmx:beforeSend from document
                   remove .hidden

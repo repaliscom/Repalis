@@ -250,8 +250,8 @@ async def get(
             with tag.div(classes="flex flex-col gap-4 pt-8"):
                 with tag.h2(classes="text-2xl"):
                     text("Properties")
-                with tag.div(classes="bg-gray-50 p-4 rounded-lg"):
-                    with tag.pre(classes="whitespace-pre-wrap text-sm"):
+                with tag.div(classes="bg-base-200 border border-base-300 p-4 rounded-xl"):
+                    with tag.pre(classes="whitespace-pre-wrap text-sm font-mono"):
                         import json
 
                         text(json.dumps(benefit.properties, indent=2))
@@ -262,11 +262,11 @@ async def get(
                     with tag.h2(classes="text-2xl"):
                         text("Pending GitHub Repository Invitations")
                     if not github_invitations:
-                        with tag.div(classes="text-gray-500"):
+                        with tag.div(classes="text-base-content/50 text-sm"):
                             text("No pending invitations found for this repository.")
                     else:
-                        with tag.div(classes="overflow-x-auto"):
-                            with tag.table(classes="table table-zebra w-full"):
+                        with tag.div(classes="repalis-table-wrap"):
+                            with tag.table(classes="table w-full"):
                                 with tag.thead():
                                     with tag.tr():
                                         with tag.th():
