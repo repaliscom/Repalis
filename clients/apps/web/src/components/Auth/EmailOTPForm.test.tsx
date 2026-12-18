@@ -2,11 +2,14 @@ import { act, render } from '@testing-library/react'
 import type { InputHTMLAttributes, PropsWithChildren, ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const scriptState = vi.hoisted(() => ({
-  onLoad: undefined as (() => void) | undefined,
-  onReady: undefined as (() => void) | undefined,
-  src: '',
-}))
+const scriptState = vi.hoisted(() => {
+  delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+  return {
+    onLoad: undefined as (() => void) | undefined,
+    onReady: undefined as (() => void) | undefined,
+    src: '',
+  }
+})
 
 vi.mock('next/script', () => ({
   default: ({

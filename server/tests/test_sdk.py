@@ -42,7 +42,7 @@ class TestSDK:
 
     async def test_get_organization(
         self,
-        repalis: RepalisAsync,
+        repalis_sdk: RepalisAsync,
         organization: Organization,
         user_organization: UserOrganization,
     ) -> None:
@@ -51,7 +51,7 @@ class TestSDK:
 
     async def test_list_products(
         self,
-        repalis: RepalisAsync,
+        repalis_sdk: RepalisAsync,
         product: Product,
         product_second: Product,
         user_organization: UserOrganization,
@@ -64,7 +64,7 @@ class TestSDK:
 
     async def test_list_benefits(
         self,
-        repalis: RepalisAsync,
+        repalis_sdk: RepalisAsync,
         benefits: list[Benefit],
         user_organization: UserOrganization,
     ) -> None:
@@ -75,7 +75,7 @@ class TestSDK:
     async def test_list_orders(
         self,
         save_fixture: SaveFixture,
-        repalis: RepalisAsync,
+        repalis_sdk: RepalisAsync,
         product: Product,
         product_one_time: Product,
         customer: Customer,
@@ -105,7 +105,7 @@ class TestSDK:
     async def test_list_subscriptions(
         self,
         save_fixture: SaveFixture,
-        repalis: RepalisAsync,
+        repalis_sdk: RepalisAsync,
         product: Product,
         customer: Customer,
         user_organization: UserOrganization,
@@ -126,7 +126,7 @@ class TestSDK:
     async def test_cancel_subscription(
         self,
         save_fixture: SaveFixture,
-        repalis: RepalisAsync,
+        repalis_sdk: RepalisAsync,
         product: Product,
         customer: Customer,
         user_organization: UserOrganization,
@@ -148,7 +148,7 @@ class TestSDK:
     async def test_create_checkout(
         self,
         save_fixture: SaveFixture,
-        repalis: RepalisAsync,
+        repalis_sdk: RepalisAsync,
         product: Product,
         customer: Customer,
         user_organization: UserOrganization,
@@ -165,7 +165,7 @@ class TestSDK:
     async def test_create_checkout_link(
         self,
         save_fixture: SaveFixture,
-        repalis: RepalisAsync,
+        repalis_sdk: RepalisAsync,
         product: Product,
         customer: Customer,
         user_organization: UserOrganization,
@@ -181,7 +181,7 @@ class TestSDK:
     async def test_client_get_checkout(
         self,
         save_fixture: SaveFixture,
-        repalis: RepalisAsync,
+        repalis_sdk: RepalisAsync,
         product: Product,
         customer: Customer,
         user_organization: UserOrganization,

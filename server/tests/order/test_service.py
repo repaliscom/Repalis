@@ -6329,7 +6329,8 @@ class TestTriggerPayment:
         from repalis.config import settings
 
         assert len(descriptor) <= settings.stripe_descriptor_suffix_max_length
-        assert descriptor.startswith(organization.slug[:4])
+        space_for_slug = settings.stripe_descriptor_suffix_max_length - len(" TRIAL OVER")
+        assert descriptor.startswith(organization.slug[:space_for_slug])
 
 
 @pytest.mark.anyio

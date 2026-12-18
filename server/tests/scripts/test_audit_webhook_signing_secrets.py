@@ -42,7 +42,7 @@ SIGNABLE = [
 # No key can be derived from these, so signing raises before delivery.
 UNSIGNABLE = [
     pytest.param(
-        "repalis_wh_secret_1234567890abcdef", NotBase64, id="undecodable length"
+        "repalis_wh_secret_1234567890abcd", NotBase64, id="undecodable length"
     ),
     pytest.param("", EmptyKey, id="empty secret"),
     pytest.param(WEBHOOK_SECRET_PREFIX, EmptyKey, id="prefix and nothing else"),

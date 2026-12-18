@@ -4,5 +4,6 @@ sdk/typescript/** linguist-generated=true
 docs/openapi/** linguist-generated=true
 *.sh text eol=lf
 *.sql text eol=lf
+*.svg text eol=lf
 dev text eol=lf
 install text eol=lf

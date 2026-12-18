@@ -1399,12 +1399,11 @@ class TestCancelSubscription:
 
 @pytest.mark.anyio
 class TestListPlans:
-    async def test_not_configured_raises(self, mocker: MockerFixture) -> None:
+    async def test_not_configured_returns_empty(self, mocker: MockerFixture) -> None:
         settings = mocker.patch("repalis.integrations.repalis.service.settings")
         settings.REPALIS_SELF_ENABLED = False
 
-        with pytest.raises(RepalisSelfNotConfigured):
-            await repalis_self.list_plans()
+        assert await repalis_self.list_plans() == []
 
     async def test_sorts_by_metadata_order(
         self, configured: None, client_mock: MagicMock
@@ -1446,12 +1445,11 @@ class TestListPlans:
 
 @pytest.mark.anyio
 class TestGetSubscription:
-    async def test_not_configured_raises(self, mocker: MockerFixture) -> None:
+    async def test_not_configured_returns_none(self, mocker: MockerFixture) -> None:
         settings = mocker.patch("repalis.integrations.repalis.service.settings")
         settings.REPALIS_SELF_ENABLED = False
 
-        with pytest.raises(RepalisSelfNotConfigured):
-            await repalis_self.get_subscription(ORG_A)
+        assert await repalis_self.get_subscription(ORG_A) is None
 
     async def test_returns_none_when_no_active_sub(
         self, configured: None, client_mock: MagicMock
