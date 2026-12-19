@@ -9,10 +9,16 @@ import {
   ArrowOutwardOutlined,
   KeyboardArrowDown,
   LockOutlined,
-  Search,
+  PanelLeft,
 } from '@repalis/orbit/icons'
 import { schemas } from '@repalis/client'
-import { Avatar, Button } from '@repalis/orbit'
+import {
+  Avatar,
+  Button,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@repalis/orbit'
 import {
   Sidebar,
   SidebarContent,
@@ -21,6 +27,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from '@repalis/ui/components/atoms/Sidebar'
 import {
   DropdownMenu,
@@ -58,6 +65,8 @@ export const DashboardSidebar = ({
   const router = useRouter()
   const { currentUser } = useAuth()
   const logout = useLogout()
+  const { state, toggleSidebar } = useSidebar()
+  const isCollapsed = state === 'collapsed'
 
   const [searchOpen, setSearchOpen] = useState(false)
   const isSettingsPath = useIsSettingsPath(organization)
@@ -116,33 +125,59 @@ export const DashboardSidebar = ({
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader
         className={twMerge(
-          'flex flex-row items-center justify-between md:pt-3.5',
+          'transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          isCollapsed
+            ? 'flex flex-col items-center gap-2 px-0 md:pt-3.5'
+            : 'flex flex-row items-center justify-between md:pt-3.5',
           isTopBannerVisible && 'md:pt-10',
         )}
       >
-        <div className="ml-1">
+        <m.div
+          layout="position"
+          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          className={isCollapsed ? '' : 'ml-1'}
+        >
           <RepalisLogotype
             size={24}
             href={
               organization ? `/dashboard/${organization.slug}` : '/dashboard'
             }
           />
-        </div>
+        </m.div>
         <m.div
-          className="flex flex-row items-center gap-2"
+          layout="position"
+          className={twMerge(
+            'flex items-center gap-2',
+            isCollapsed ? 'flex-col-reverse' : 'flex-row',
+          )}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 1 }}
+          transition={{
+            opacity: { duration: 0.6 },
+            layout: { duration: 0.3, ease: [0.22, 1, 0.36, 1] },
+          }}
         >
           <NotificationsPopover />
-          <Button
-            className="relative size-8! p-0"
-            variant="ghost"
-            onClick={() => setSearchOpen(true)}
-            aria-label="Search"
-          >
-            <Search size={16} aria-hidden="true" />
-          </Button>
+          <Tooltip delayDuration={150}>
+            <TooltipTrigger asChild>
+              <Button
+                className="relative size-8! cursor-pointer p-0 transition-[color,background-color,transform] duration-200 active:scale-90"
+                variant="ghost"
+                onClick={toggleSidebar}
+                aria-label={
+                  isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'
+                }
+                aria-expanded={!isCollapsed}
+              >
+                <PanelLeft size={16} aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right" align="center" sideOffset={8}>
+              {isCollapsed
+                ? 'Expand sidebar (Ctrl+B)'
+                : 'Collapse sidebar (Ctrl+B)'}
+            </TooltipContent>
+          </Tooltip>
         </m.div>
       </SidebarHeader>
 
@@ -172,19 +207,34 @@ export const DashboardSidebar = ({
           )}
         </m.div>
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="overflow-hidden px-2">
         {isOnFreePlan && !isSubSidebar && (
-          <div className="dark:bg-repalis-900 dark:border-repalis-700 flex flex-col gap-y-2 rounded-sm border border-gray-100 bg-white p-4">
-            <h3 className="text-sm">Introducing Repalis Plans</h3>
-            <p className="dark:text-repalis-500 text-sm text-gray-500">
-              Get a lower fee with our subscription plans
-            </p>
-            <Link
-              className="text-sm text-indigo-500"
-              href={`/dashboard/${organization?.slug}/settings/billing/change-plan`}
-            >
-              Upgrade
-            </Link>
+          <div
+            aria-hidden={isCollapsed}
+            className={twMerge(
+              'grid transition-[grid-template-rows,opacity,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+              isCollapsed
+                ? 'pointer-events-none -mb-2 grid-rows-[0fr] opacity-0'
+                : 'grid-rows-[1fr] opacity-100',
+            )}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div className="dark:bg-repalis-900 dark:border-repalis-700 flex flex-col gap-y-2 rounded-sm border border-gray-100 bg-white p-4">
+                <h3 className="text-sm whitespace-nowrap">
+                  Introducing Repalis Plans
+                </h3>
+                <p className="dark:text-repalis-500 text-sm text-gray-500">
+                  Get a lower fee with our subscription plans
+                </p>
+                <Link
+                  className="text-sm text-indigo-500"
+                  tabIndex={isCollapsed ? -1 : undefined}
+                  href={`/dashboard/${organization?.slug}/settings/billing/change-plan`}
+                >
+                  Upgrade
+                </Link>
+              </div>
+            </div>
           </div>
         )}
 
@@ -193,18 +243,37 @@ export const DashboardSidebar = ({
             {type === 'organization' && organization && (
               <SupportButton organization={organization} />
             )}
-            <a
-              className={twMerge(
-                'flex flex-row items-center rounded-lg border border-transparent text-sm transition-colors dark:border-transparent',
-                'dark:text-repalis-500 dark:hover:text-repalis-200 text-gray-500 hover:text-black',
+            <Tooltip delayDuration={150}>
+              <TooltipTrigger asChild>
+                <a
+                  className="dark:text-repalis-500 dark:hover:text-repalis-200 flex h-8 w-full flex-row items-center overflow-hidden rounded-lg border border-transparent px-2 text-sm text-gray-500 transition-[color,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-black dark:border-transparent"
+                  href="/docs"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Documentation"
+                >
+                  <ArrowOutwardOutlined
+                    className="shrink-0"
+                    fontSize="inherit"
+                  />
+                  <span
+                    className={twMerge(
+                      'overflow-hidden font-medium whitespace-nowrap transition-[opacity,max-width,margin] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                      isCollapsed
+                        ? 'ml-0 max-w-0 opacity-0'
+                        : 'ml-4 max-w-[160px] opacity-100',
+                    )}
+                  >
+                    Documentation
+                  </span>
+                </a>
+              </TooltipTrigger>
+              {isCollapsed && (
+                <TooltipContent side="right" align="center" sideOffset={8}>
+                  Documentation
+                </TooltipContent>
               )}
-              href="/docs"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <ArrowOutwardOutlined className="ml-2" fontSize="inherit" />
-              <span className="ml-4 font-medium">Documentation</span>
-            </a>
+            </Tooltip>
             <Separator />
           </>
         )}
@@ -213,16 +282,32 @@ export const DashboardSidebar = ({
             <SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton>
+                  <SidebarMenuButton
+                    tooltip={organization.name}
+                    className="transition-[width,height,padding,gap] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-[collapsible=icon]:p-1!"
+                  >
                     <Avatar
                       name={organization.name}
                       avatar_url={organization.avatar_url}
-                      className="h-6 w-6"
+                      className="h-6 w-6 shrink-0"
                     />
-                    <span className="min-w-0 truncate">
+                    <span
+                      className={twMerge(
+                        'min-w-0 truncate transition-[opacity,max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                        isCollapsed
+                          ? 'max-w-0 opacity-0'
+                          : 'max-w-[160px] opacity-100',
+                      )}
+                    >
                       {organization.name}
                     </span>
-                    <KeyboardArrowDown className="ml-auto" fontSize="small" />
+                    <KeyboardArrowDown
+                      className={twMerge(
+                        'ml-auto shrink-0 transition-[opacity,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                        isCollapsed ? 'w-0 opacity-0' : 'w-4 opacity-100',
+                      )}
+                      fontSize="small"
+                    />
                   </SidebarMenuButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent

@@ -75,24 +75,35 @@ const BackLink = ({
   title: string
   className?: string
 }) => {
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { state, isMobile, setOpenMobile } = useSidebar()
+  const isCollapsed = state === 'collapsed' && !isMobile
 
   return (
     <SidebarMenuItem
       className={twMerge('flex flex-row items-center gap-2', className)}
     >
-      <SidebarMenuButton tooltip="Back to Dashboard" asChild>
+      <SidebarMenuButton tooltip={`Back to Dashboard`} asChild>
         <Link
           href={href}
-          className="dark:hover:bg-repalis-900! flex flex-row items-center gap-4 rounded-lg px-2 text-black transition-colors duration-75 hover:bg-white! dark:text-white"
+          className={twMerge(
+            'dark:hover:bg-repalis-900! flex flex-row items-center rounded-lg px-2 text-black transition-[color,background-color,gap] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white! dark:text-white',
+            isCollapsed ? 'gap-0' : 'gap-4',
+          )}
           onClick={() => {
             if (isMobile) setOpenMobile(false)
           }}
         >
-          <span className="flex flex-col items-center justify-center overflow-visible rounded-full bg-transparent text-[15px]">
+          <span className="flex shrink-0 flex-col items-center justify-center overflow-visible rounded-full bg-transparent text-[15px]">
             <ArrowBack fontSize="inherit" />
           </span>
-          <span>{title}</span>
+          <span
+            className={twMerge(
+              'overflow-hidden whitespace-nowrap transition-[opacity,max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+              isCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100',
+            )}
+          >
+            {title}
+          </span>
         </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -105,15 +116,26 @@ const SettingsNavigation = ({
   organization: schemas['Organization']
 }) => {
   const groups = useSettingsRouteGroups(organization)
+  const { state, isMobile } = useSidebar()
+  const isCollapsed = state === 'collapsed' && !isMobile
 
   return (
     <div className="flex w-full flex-col gap-6">
       {groups.map((group, index) => (
         <div key={group.title} className="flex w-full flex-col gap-2">
           {index > 0 && (
-            <span className="dark:text-repalis-500 px-2 text-xs font-medium text-gray-400">
-              {group.title}
-            </span>
+            <div
+              className={twMerge(
+                'grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+                isCollapsed
+                  ? 'grid-rows-[0fr] opacity-0'
+                  : 'grid-rows-[1fr] opacity-100',
+              )}
+            >
+              <span className="dark:text-repalis-500 min-h-0 overflow-hidden px-2 text-xs font-medium whitespace-nowrap text-gray-400">
+                {group.title}
+              </span>
+            </div>
           )}
           <NavList routes={group.routes} navType="organization" />
         </div>
