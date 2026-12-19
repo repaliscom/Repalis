@@ -65,8 +65,8 @@ export const DashboardSidebar = ({
   const router = useRouter()
   const { currentUser } = useAuth()
   const logout = useLogout()
-  const { state, toggleSidebar } = useSidebar()
-  const isCollapsed = state === 'collapsed'
+  const { state, isMobile, toggleSidebar } = useSidebar()
+  const isCollapsed = state === 'collapsed' && !isMobile
 
   const [searchOpen, setSearchOpen] = useState(false)
   const isSettingsPath = useIsSettingsPath(organization)
@@ -133,7 +133,7 @@ export const DashboardSidebar = ({
         )}
       >
         <m.div
-          layout="position"
+          layout={isMobile ? false : 'position'}
           transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
           className={isCollapsed ? '' : 'ml-1'}
         >
@@ -145,15 +145,15 @@ export const DashboardSidebar = ({
           />
         </m.div>
         <m.div
-          layout="position"
+          layout={isMobile ? false : 'position'}
           className={twMerge(
             'flex items-center gap-2',
             isCollapsed ? 'flex-col-reverse' : 'flex-row',
           )}
-          initial={{ opacity: 0 }}
+          initial={isMobile ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{
-            opacity: { duration: 0.6 },
+            opacity: { duration: 0.3 },
             layout: { duration: 0.3, ease: [0.22, 1, 0.36, 1] },
           }}
         >
@@ -197,9 +197,9 @@ export const DashboardSidebar = ({
         )}
         <m.div
           className="flex flex-col items-center gap-2"
-          initial={{ opacity: 0 }}
+          initial={isMobile ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 1 }}
+          transition={{ duration: 0.3 }}
         >
           {type === 'account' && <AccountNavigation />}
           {type === 'organization' && organization && (

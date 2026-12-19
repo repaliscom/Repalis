@@ -12,8 +12,8 @@ export const SupportButton = ({
 }: {
   organization: schemas['Organization']
 }) => {
-  const { state } = useSidebar()
-  const isCollapsed = state === 'collapsed'
+  const { state, isMobile } = useSidebar()
+  const isCollapsed = state === 'collapsed' && !isMobile
   const { isShown, open, hide } = useSupportModal()
 
   return (
