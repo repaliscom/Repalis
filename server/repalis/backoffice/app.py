@@ -30,6 +30,7 @@ from .orders.endpoints import router as orders_router
 from .organizations_v2.endpoints import router as organizations_v2_router
 from .payout_accounts.endpoints import router as payout_accounts_router
 from .payouts.endpoints import router as payouts_router
+from .plans.endpoints import router as plans_router
 from .products.endpoints import router as products_router
 from .responses import TagResponse
 from .subscriptions.endpoints import router as subscriptions_router
@@ -65,6 +66,7 @@ protected_router.include_router(users_router, prefix="/users")
 protected_router.include_router(
     organizations_v2_router
 )  # Primary organizations interface
+protected_router.include_router(plans_router, prefix="/plans")
 protected_router.include_router(customers_router, prefix="/customers")
 protected_router.include_router(benefits_router, prefix="/benefits")
 protected_router.include_router(products_router, prefix="/products")

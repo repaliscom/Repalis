@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
@@ -48,6 +49,9 @@ class Account(RecordModel):
     )
     _platform_subscription_fee_percent: Mapped[int | None] = mapped_column(
         Integer, name="platform_subscription_fee_percent", nullable=True, default=None
+    )
+    platform_fee_overridden: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
     payout_transaction_delay: Mapped[timedelta] = mapped_column(
         Interval, nullable=False, default=timedelta(days=7)

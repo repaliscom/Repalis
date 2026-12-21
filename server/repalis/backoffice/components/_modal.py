@@ -5,7 +5,9 @@ from tagflow import attr, tag, text
 
 
 @contextlib.contextmanager
-def modal(title: str, *, open: bool = False) -> Generator[None]:
+def modal(
+    title: str, *, open: bool = False, box_classes: str = ""
+) -> Generator[None]:
     """Create a modal dialog component using DaisyUI modal classes.
 
     Generates a modal dialog with a title, close button, and content area.
@@ -42,7 +44,7 @@ def modal(title: str, *, open: bool = False) -> Generator[None]:
     with tag.dialog(classes="modal modal-bottom sm:modal-middle"):
         if open:
             attr("open", True)
-        with tag.div(classes="modal-box"):
+        with tag.div(classes=f"modal-box {box_classes}".strip()):
             with tag.form(method="dialog"):
                 with tag.button(
                     classes="btn btn-sm btn-circle btn-ghost absolute right-2 top-2"

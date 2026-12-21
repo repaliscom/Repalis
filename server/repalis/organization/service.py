@@ -40,7 +40,10 @@ from repalis.integrations.stripe.account_risk import (
 )
 from repalis.integrations.stripe.service import StripeAccountRejectReason
 from repalis.integrations.stripe.service import stripe as stripe_service
-from repalis.kit.anonymization import anonymize_email_for_deletion, anonymize_for_deletion
+from repalis.kit.anonymization import (
+    anonymize_email_for_deletion,
+    anonymize_for_deletion,
+)
 from repalis.kit.currency import PresentmentCurrency
 from repalis.kit.http import check_url_reachable
 from repalis.kit.pagination import PaginationParams
@@ -525,6 +528,13 @@ class OrganizationService:
                     )
                 )
                 organization.account = await account_service.create(session)
+                from repalis.platform_plan.service import (
+                    platform_plan as platform_plan_service,
+                )
+
+                await platform_plan_service.apply_default_plan_on_create(
+                    session, organization
+                )
                 await session.flush()
         except IntegrityError as e:
             raise RepalisRequestValidationError(

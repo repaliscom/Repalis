@@ -62,6 +62,7 @@ if TYPE_CHECKING:
     from .organization_review import OrganizationReview
     from .organization_review_feedback import OrganizationReviewFeedback
     from .payout_account import PayoutAccount
+    from .platform_plan import PlatformPlan
     from .product import Product
 
 
@@ -813,6 +814,41 @@ class Organization(RateLimitGroupMixin, RecordModel):
     )
 
     #
+    # Platform billing plan assignment & Stripe subscription state
+    #
+    platform_plan_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("platform_plans.id", ondelete="SET NULL"),
+        nullable=True,
+        default=None,
+        index=True,
+    )
+    platform_plan_subscription_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, default=None
+    )
+    platform_plan_stripe_customer_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, default=None
+    )
+    platform_plan_subscription_status: Mapped[str | None] = mapped_column(
+        String(32), nullable=True, default=None
+    )
+    platform_plan_cancel_at_period_end: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    platform_plan_started_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True, default=None
+    )
+    platform_plan_current_period_start: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True, default=None
+    )
+    platform_plan_current_period_end: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True, default=None
+    )
+    platform_plan_canceled_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True, default=None
+    )
+
+    #
     # Fields synced from GitHub
     #
 
@@ -1048,6 +1084,13 @@ class Organization(RateLimitGroupMixin, RecordModel):
             "OrganizationReviewFeedback",
             lazy="raise",
             back_populates="organization",
+        )
+
+    @declared_attr
+    def platform_plan(cls) -> Mapped["PlatformPlan | None"]:
+        return relationship(
+            "PlatformPlan",
+            lazy="raise",
         )
 
     def is_blocked(self) -> bool:

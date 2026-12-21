@@ -15,6 +15,7 @@ from repalis.integrations.stripe.service import stripe as stripe_service
 from repalis.logging import Logger
 from repalis.models.dispute import DisputeStatus
 from repalis.observability.task_logging import LoggableField
+from repalis.organization.repository import OrganizationRepository
 from repalis.organization.service import organization as organization_service
 from repalis.payment.service import UnhandledPaymentIntent
 from repalis.payment.service import payment as payment_service
@@ -22,6 +23,7 @@ from repalis.payment_method.repository import PaymentMethodRepository
 from repalis.payment_method.service import payment_method as payment_method_service
 from repalis.payout.service import payout as payout_service
 from repalis.payout_account.service import payout_account as payout_account_service
+from repalis.platform_plan.service import platform_plan as platform_plan_service
 from repalis.refund.service import MissingRelatedDispute, RefundPendingCreation
 from repalis.refund.service import refund as refund_service
 from repalis.subscription.service import subscription as subscription_service
@@ -584,4 +586,59 @@ async def identity_verification_session_canceled(
             )
             await user_service.identity_verification_failed(
                 session, verification_session
+            )
+
+
+@actor(
+    actor_name="stripe.webhook.checkout.session.completed",
+    priority=TaskPriority.HIGH,
+)
+@stripe_api_connection_error_retry
+async def checkout_session_completed(
+    event_id: Annotated[uuid.UUID, LoggableField],
+) -> None:
+    async with AsyncSessionMaker() as session:
+        async with external_event_service.handle_stripe(session, event_id) as event:
+            checkout_session = cast(
+                stripe_lib.checkout.Session, event.stripe_data.data.object
+            )
+            metadata = checkout_session.metadata or {}
+            plan_id_raw = metadata.get("repalis_platform_plan_id")
+            org_id_raw = metadata.get("repalis_organization_id")
+            if not plan_id_raw or not org_id_raw:
+                return
+            try:
+                plan_id = uuid.UUID(plan_id_raw)
+                org_id = uuid.UUID(org_id_raw)
+            except ValueError:
+                return
+            org = await OrganizationRepository.from_session(session).get_by_id(org_id)
+            if org is None:
+                return
+            await platform_plan_service.activate_stripe_subscription(
+                session,
+                org,
+                plan_id=plan_id,
+                stripe_subscription=checkout_session.subscription,
+                stripe_customer_id=str(checkout_session.customer)
+                if checkout_session.customer
+                else None,
+            )
+
+
+@actor(
+    actor_name="stripe.webhook.customer.subscription.deleted",
+    priority=TaskPriority.HIGH,
+)
+@stripe_api_connection_error_retry
+async def customer_subscription_deleted(
+    event_id: Annotated[uuid.UUID, LoggableField],
+) -> None:
+    async with AsyncSessionMaker() as session:
+        async with external_event_service.handle_stripe(session, event_id) as event:
+            stripe_subscription = cast(
+                stripe_lib.Subscription, event.stripe_data.data.object
+            )
+            await platform_plan_service.handle_stripe_subscription_deleted(
+                session, stripe_subscription
             )

@@ -12,7 +12,6 @@ import math
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, cast
 
 import stripe as stripe_lib
@@ -30,6 +29,7 @@ from repalis.account.repository import AccountRepository
 from repalis.account.service import account as account_service
 from repalis.account_credit.repository import AccountCreditRepository
 from repalis.account_credit.service import account_credit_service
+from repalis.backoffice.parsers import parse_hundredths
 from repalis.backoffice.routing import BackofficeRouter
 from repalis.config import settings
 from repalis.enums import PayoutAccountType
@@ -109,6 +109,7 @@ from repalis.organization_review.schemas import (
 )
 from repalis.payout.repository import PayoutRepository
 from repalis.payout_account.service import payout_account as payout_account_service
+from repalis.platform_plan.service import platform_plan as platform_plan_service
 from repalis.postgres import AsyncSession, get_db_session
 from repalis.startup_program.service import (
     StartupProgramError,
@@ -927,6 +928,7 @@ async def get_organization_detail(
             joinedload(Organization.account),
             joinedload(Organization.payout_account),
             joinedload(Organization.review),
+            joinedload(Organization.platform_plan),
         )
         .where(Organization.id == organization_id)
     )
@@ -4789,25 +4791,119 @@ async def delete_payout_account(
     return None
 
 
-def _parse_hundredths(raw: object, *, label: str, min_value: int, max_value: int) -> int:
-    value_str = str(raw if raw is not None else "").strip()
-    if not value_str:
-        raise ValueError(f"{label} is required")
-    try:
-        amount = Decimal(value_str)
-    except InvalidOperation as e:
-        raise ValueError(f"{label} must be a valid number") from e
-    if not amount.is_finite():
-        raise ValueError(f"{label} must be a finite number")
-    scaled = amount * 100
-    if scaled != scaled.to_integral_value():
-        raise ValueError(f"{label} supports at most 2 decimal places")
-    result = int(scaled.quantize(Decimal(1), rounding=ROUND_HALF_UP))
-    if result < min_value or result > max_value:
-        raise ValueError(
-            f"{label} must be between {min_value / 100:.2f} and {max_value / 100:.2f}"
+@router.api_route(
+    "/{organization_id}/assign-plan",
+    name="organizations:assign_plan",
+    methods=["GET", "POST"],
+    response_model=None,
+)
+async def assign_plan(
+    request: Request,
+    organization_id: UUID4,
+    session: AsyncSession = Depends(get_db_session),
+) -> HXRedirectResponse | None:
+    """Assign a platform billing plan directly to an organization."""
+    repository = OrganizationRepository(session)
+    organization = await repository.get_by_id(
+        organization_id,
+        options=(joinedload(Organization.account), joinedload(Organization.platform_plan)),
+    )
+    if not organization:
+        raise HTTPException(status_code=404, detail="Organization not found")
+
+    if request.method == "POST":
+        form_data = await request.form()
+        raw_plan_id = str(form_data.get("plan_id", "")).strip()
+        target_plan = None
+        if raw_plan_id:
+            try:
+                plan_uuid = uuid.UUID(raw_plan_id)
+            except ValueError:
+                await add_toast(request, "Invalid plan selected", "error")
+                return None
+            target_plan = await platform_plan_service.get(session, plan_uuid)
+            if target_plan is None:
+                await add_toast(request, "Selected plan not found", "error")
+                return None
+
+        await platform_plan_service.assign_plan(session, organization, target_plan)
+        plan_label = target_plan.name if target_plan else "System Default Free"
+        await add_toast(
+            request,
+            f'Assigned plan "{plan_label}" to {organization.name}',
+            "success",
         )
-    return result
+        return HXRedirectResponse(
+            request,
+            str(
+                request.url_for("organizations:detail", organization_id=organization_id)
+            )
+            + "?section=account",
+        )
+
+    plans = await platform_plan_service.list_admin_plans(session, active_only=True)
+    with modal("Assign Platform Plan", open=True):
+        with tag.form(
+            id="assign-plan-form",
+            hx_post=str(
+                request.url_for(
+                    "organizations:assign_plan", organization_id=organization_id
+                )
+            ),
+            classes="space-y-4",
+        ):
+            with tag.div(classes="text-xs text-base-content/60"):
+                text(
+                    f"Updates {organization.name}'s active plan and syncs its account "
+                    "commission rates immediately."
+                )
+            if organization.platform_plan_subscription_id:
+                with tag.div(classes="alert alert-warning text-xs py-2"):
+                    text(
+                        "Warning: This seller currently has an active Stripe plan subscription. "
+                        "Assigning a plan manually will detach that Stripe state locally."
+                    )
+
+            with tag.div():
+                with tag.label(classes="label"):
+                    with tag.span(classes="label-text"):
+                        text("Select Plan")
+                with tag.select(
+                    name="plan_id",
+                    classes="select select-bordered w-full",
+                ):
+                    default_attrs: dict[str, Any] = {"value": ""}
+                    if organization.platform_plan_id is None:
+                        default_attrs["selected"] = True
+                    with tag.option(**default_attrs):
+                        text("System Default (Unassigned)")
+
+                    for plan in plans:
+                        price_label = (
+                            "Free"
+                            if plan.price_amount == 0
+                            else f"${plan.price_amount / 100:,.2f}/{plan.recurring_interval or 'period'}"
+                        )
+                        fee_label = f"{plan.fee_percent / 100:.2f}% + ${plan.fee_fixed / 100:.2f}"
+                        custom_tag = " [Custom]" if plan.is_custom else ""
+                        attrs: dict[str, Any] = {"value": str(plan.id)}
+                        if organization.platform_plan_id == plan.id:
+                            attrs["selected"] = True
+                        with tag.option(**attrs):
+                            text(f"{plan.name}{custom_tag} — {price_label} ({fee_label})")
+
+        with tag.div(classes="modal-action"):
+            with tag.form(method="dialog"):
+                with button(ghost=True):
+                    text("Cancel")
+            with button(
+                variant="primary",
+                type="submit",
+                form="assign-plan-form",
+            ):
+                text("Assign Plan")
+
+    return None
 
 
 @router.api_route(
@@ -4837,19 +4933,19 @@ async def edit_fees(
     if request.method == "POST":
         form_data = await request.form()
         try:
-            fee_bps = _parse_hundredths(
+            fee_bps = parse_hundredths(
                 form_data.get("platform_fee_percent"),
                 label="Platform Fee (%)",
                 min_value=0,
                 max_value=5000,
             )
-            fee_fixed_cents = _parse_hundredths(
+            fee_fixed_cents = parse_hundredths(
                 form_data.get("platform_fee_fixed"),
                 label="Fixed Fee ($)",
                 min_value=0,
                 max_value=10000,
             )
-            subscription_fee_bps = _parse_hundredths(
+            subscription_fee_bps = parse_hundredths(
                 form_data.get("subscription_fee_percent"),
                 label="Subscription Fee (%)",
                 min_value=0,
@@ -4870,7 +4966,10 @@ async def edit_fees(
         )
         await AccountRepository.from_session(session).update(
             account,
-            update_dict={"processor_fees_applicable": processor_fees_applicable},
+            update_dict={
+                "processor_fees_applicable": processor_fees_applicable,
+                "platform_fee_overridden": True,
+            },
         )
 
         await add_toast(
@@ -4955,17 +5054,19 @@ async def edit_fees(
                 ):
                     pass
 
-            with tag.label(classes="label cursor-pointer justify-start gap-3"):
+            with tag.label(
+                classes="flex items-center gap-3 rounded-xl border border-base-300 bg-base-200/40 px-3.5 py-2.5 cursor-pointer hover:border-base-content/20 transition-colors"
+            ):
                 input_attrs: dict[str, Any] = {
                     "type": "checkbox",
                     "name": "processor_fees_applicable",
-                    "classes": "checkbox checkbox-sm",
+                    "classes": "checkbox checkbox-sm shrink-0",
                 }
                 if account.processor_fees_applicable:
                     input_attrs["checked"] = True
                 with tag.input(**input_attrs):
                     pass
-                with tag.span(classes="label-text"):
+                with tag.span(classes="text-sm text-base-content"):
                     text("Processor Fees Applicable (Stripe fees passed to seller)")
 
         with tag.div(classes="modal-action"):

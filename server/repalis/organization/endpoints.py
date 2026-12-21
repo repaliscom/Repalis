@@ -3,6 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import joinedload
 
 from repalis.account.schemas import Account as AccountSchema
@@ -52,7 +53,7 @@ from repalis.integrations.repalis.schemas import (
 )
 from repalis.integrations.repalis.service import repalis_self as repalis_self_service
 from repalis.kit.concurrency import create_task_group
-from repalis.kit.http import check_url_reachable, get_ip_address
+from repalis.kit.http import check_url_reachable, get_ip_address, get_safe_return_url
 from repalis.kit.pagination import ListResource, Pagination, PaginationParamsQuery
 from repalis.kit.versioning import version
 from repalis.models import Account, Organization, UserOrganization, UserSession
@@ -75,6 +76,7 @@ from repalis.organization_review.appeal_case import (
     appeal_case as appeal_case_service,
 )
 from repalis.payout_account.repository import PayoutAccountRepository
+from repalis.platform_plan.service import platform_plan as platform_plan_service
 from repalis.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -999,11 +1001,12 @@ async def list_plans(
     authz: AuthorizeOrgManageRead,
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> Sequence[OrganizationPlan]:
-    """List the plans this organization can subscribe to.
+    """List the plans this organization can subscribe to."""
+    if await platform_plan_service.has_managed_plans(session):
+        return await platform_plan_service.list_plans_for_organization(
+            session, authz.organization
+        )
 
-    The free plan is synthesized (no underlying Repalis product); selecting it in
-    the UI cancels the active subscription instead of creating one.
-    """
     async with create_task_group() as tg:
         products = tg.create_task(repalis_self_service.list_plans())
         subscription = tg.create_task(
@@ -1056,6 +1059,14 @@ async def get_subscription(
     Returns a synthesized free-plan representation when the organization has no
     active paid subscription. Grandfathered orgs get the "Early Member" variant.
     """
+    if await platform_plan_service.has_managed_plans(session):
+        subscription_obj = await platform_plan_service.get_subscription_for_organization(
+            session, authz.organization
+        )
+        return await _enrich_subscription(
+            subscription_obj, organization_id=authz.organization.id
+        )
+
     async with create_task_group() as tg:
         subscription_task = tg.create_task(
             repalis_self_service.get_subscription(authz.organization.id)
@@ -1091,9 +1102,27 @@ async def start_subscription_checkout(
     request: Request,
     authz: AuthorizeOrgManage,
     body: OrganizationCheckoutRequest,
-    session: AsyncReadSession = Depends(get_db_read_session),
+    session: AsyncSession = Depends(get_db_session),
 ) -> OrganizationCheckoutResponse:
     """Create a Repalis checkout session for an initial paid subscription."""
+    if await platform_plan_service.has_managed_plans(session):
+        complete_endpoint_url = str(
+            request.url_for(
+                "organizations.complete_subscription_checkout", id=authz.organization.id
+            )
+        )
+        checkout_id, url, expires_at = await platform_plan_service.start_paid_checkout(
+            session,
+            authz.organization,
+            product_id=body.product_id,
+            complete_endpoint_url=complete_endpoint_url,
+            success_url=body.success_url,
+            return_url=body.return_url,
+        )
+        return OrganizationCheckoutResponse(
+            checkout_id=checkout_id, url=url, expires_at=expires_at
+        )
+
     customer_ip_address = get_ip_address(request)
     checkout = await repalis_self_service.start_checkout(
         session=session,
@@ -1105,6 +1134,26 @@ async def start_subscription_checkout(
         embed_origin=body.embed_origin,
     )
     return OrganizationCheckoutResponse.from_sdk(checkout)
+
+
+@router.get(
+    "/{id}/subscription/complete",
+    name="organizations.complete_subscription_checkout",
+    include_in_schema=False,
+)
+async def complete_subscription_checkout(
+    authz: AuthorizeOrgManage,
+    session_id: str = Query(...),
+    next_url: str | None = Query(None, alias="next"),
+    session: AsyncSession = Depends(get_db_session),
+) -> RedirectResponse:
+    """Confirm a Stripe Checkout session for a platform plan upgrade and redirect."""
+    await platform_plan_service.complete_paid_checkout(
+        session, authz.organization, checkout_session_id=session_id
+    )
+    fallback_path = f"/dashboard/{authz.organization.slug}/settings/billing?checkout_success=true"
+    safe_target = get_safe_return_url(next_url) if next_url else get_safe_return_url(fallback_path)
+    return RedirectResponse(url=safe_target)
 
 
 @router.patch(
@@ -1123,9 +1172,17 @@ async def start_subscription_checkout(
 async def change_subscription_plan(
     authz: AuthorizeOrgManage,
     body: OrganizationSubscriptionUpdate,
-    session: AsyncReadSession = Depends(get_db_read_session),
+    session: AsyncSession = Depends(get_db_session),
 ) -> OrganizationSubscription:
     """Change the plan for an organization's existing subscription."""
+    if await platform_plan_service.has_managed_plans(session):
+        subscription_obj = await platform_plan_service.switch_plan(
+            session, authz.organization, product_id=body.product_id
+        )
+        return await _enrich_subscription(
+            subscription_obj, organization_id=authz.organization.id
+        )
+
     subscription = await repalis_self_service.change_plan(
         session=session,
         organization_id=authz.organization.id,
@@ -1152,12 +1209,21 @@ async def change_subscription_plan(
 )
 async def cancel_subscription_endpoint(
     authz: AuthorizeOrgManage,
+    session: AsyncSession = Depends(get_db_session),
 ) -> OrganizationSubscription:
     """Cancel the organization's active subscription at the end of the current period.
 
     The organization stays on its paid plan until period end, then transitions
     to the synthesized free plan.
     """
+    if await platform_plan_service.has_managed_plans(session):
+        subscription_obj = await platform_plan_service.cancel_subscription(
+            session, authz.organization
+        )
+        return await _enrich_subscription(
+            subscription_obj, organization_id=authz.organization.id
+        )
+
     subscription = await repalis_self_service.cancel_subscription(
         organization_id=authz.organization.id,
     )

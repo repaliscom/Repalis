@@ -31,6 +31,8 @@ router = APIRouter(
 
 
 DIRECT_IMPLEMENTED_WEBHOOKS = {
+    "checkout.session.completed",
+    "customer.subscription.deleted",
     "payment_intent.succeeded",
     "payment_intent.payment_failed",
     "setup_intent.succeeded",

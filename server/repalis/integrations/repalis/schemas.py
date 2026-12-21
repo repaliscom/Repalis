@@ -14,6 +14,7 @@ from repalis.v2026_04.outputs import (
 )
 
 if TYPE_CHECKING:
+    from repalis.models.platform_plan import PlatformPlan
     from repalis.v2026_04.outputs import (
         Checkout,
         CustomerBenefitGrantSlackSharedChannel,
@@ -172,6 +173,27 @@ class OrganizationPlan(Schema):
             features=[f.strip() for f in str(features_raw).split(",") if f.strip()],
         )
 
+    @classmethod
+    def from_platform_plan(cls, plan: "PlatformPlan") -> "OrganizationPlan":
+        return cls(
+            product_id=str(plan.id),
+            name=plan.name,
+            tier=plan.tier,
+            description=plan.description,
+            recurring_interval=plan.recurring_interval,
+            price=OrganizationPlanPrice(
+                amount=plan.price_amount,
+                currency=plan.price_currency,
+            ),
+            transaction_fee=OrganizationPlanFee(
+                percent=plan.fee_percent,
+                fixed=plan.fee_fixed,
+            ),
+            highlight=plan.highlight,
+            custom=plan.is_custom,
+            features=list(plan.features or []),
+        )
+
 
 class OrganizationSubscriptionPendingChange(Schema):
     product_id: str
@@ -296,7 +318,7 @@ class OrganizationSubscription(Schema):
         return cls(
             subscription_id=None,
             status="active",
-            product_id=None,
+            product_id=plan.product_id,
             plan=plan,
             amount=0,
             currency=currency,
@@ -308,6 +330,50 @@ class OrganizationSubscription(Schema):
             canceled_at=None,
             started_at=None,
             ends_at=None,
+            pending_change=None,
+            discount=None,
+        )
+
+    @classmethod
+    def from_platform_plan(
+        cls,
+        *,
+        plan: OrganizationPlan,
+        subscription_id: str | None = None,
+        status: str = "active",
+        amount: int | None = None,
+        currency: str | None = None,
+        recurring_interval: str | None = None,
+        cancel_at_period_end: bool = False,
+        started_at: datetime | None = None,
+        current_period_start: datetime | None = None,
+        current_period_end: datetime | None = None,
+        canceled_at: datetime | None = None,
+    ) -> "OrganizationSubscription":
+        resolved_currency = (
+            currency or (plan.price.currency if plan.price is not None else None) or "usd"
+        )
+        resolved_amount = (
+            amount
+            if amount is not None
+            else (plan.price.amount if plan.price is not None else 0)
+        )
+        resolved_interval = recurring_interval or plan.recurring_interval
+        return cls(
+            subscription_id=subscription_id,
+            status=status,
+            product_id=plan.product_id,
+            plan=plan,
+            amount=resolved_amount,
+            currency=resolved_currency,
+            recurring_interval=resolved_interval,
+            recurring_interval_count=1 if resolved_interval is not None else None,
+            current_period_start=current_period_start,
+            current_period_end=current_period_end,
+            cancel_at_period_end=cancel_at_period_end,
+            canceled_at=canceled_at,
+            started_at=started_at,
+            ends_at=current_period_end if cancel_at_period_end else None,
             pending_change=None,
             discount=None,
         )

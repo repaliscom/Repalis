@@ -14,6 +14,12 @@ NAVIGATION = [
         section="Platform",
     ),
     navigation.NavigationItem(
+        "Plans",
+        "plans:list",
+        active_route_name_prefix="plans:",
+        icon="icon-layers",
+    ),
+    navigation.NavigationItem(
         "Users",
         "users:list",
         active_route_name_prefix="users:",

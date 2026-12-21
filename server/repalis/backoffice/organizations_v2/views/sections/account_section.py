@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from babel.dates import format_timedelta
 from fastapi import Request
+from sqlalchemy import inspect as sa_inspect
 from tagflow import tag, text
 
 from repalis.config import settings
@@ -67,6 +68,18 @@ class AccountSection:
                             size="sm",
                             hx_get=str(
                                 request.url_for(
+                                    "organizations:assign_plan",
+                                    organization_id=self.org.id,
+                                )
+                            ),
+                            hx_target="#modal",
+                        ):
+                            text("Assign Plan")
+                        with button(
+                            variant="secondary",
+                            size="sm",
+                            hx_get=str(
+                                request.url_for(
                                     "organizations:edit_fees",
                                     organization_id=self.org.id,
                                 )
@@ -96,8 +109,8 @@ class AccountSection:
                 )
 
                 with tag.div(classes="space-y-4"):
-                    # Top row: ID + currency
-                    with tag.div(classes="grid grid-cols-2 gap-4"):
+                    # Top row: ID + Currency + Plan
+                    with tag.div(classes="grid grid-cols-1 sm:grid-cols-3 gap-4"):
                         with tag.div():
                             with tag.div(classes="text-sm text-base-content/60 mb-1"):
                                 text("Account ID")
@@ -109,6 +122,36 @@ class AccountSection:
                                 text("Currency")
                             with tag.div(classes="font-semibold uppercase"):
                                 text(account.currency or "N/A")
+
+                        with tag.div():
+                            with tag.div(classes="text-sm text-base-content/60 mb-1"):
+                                text("Assigned Plan")
+                            with tag.div(classes="flex items-center gap-2 font-semibold"):
+                                state = sa_inspect(self.org)
+                                assigned_plan = (
+                                    self.org.platform_plan
+                                    if "platform_plan" not in state.unloaded
+                                    else None
+                                )
+                                if account.platform_fee_overridden:
+                                    text(
+                                        assigned_plan.name
+                                        if assigned_plan is not None
+                                        else "Custom"
+                                    )
+                                    with tag.span(classes="badge badge-warning badge-sm"):
+                                        text("Manual Override")
+                                elif assigned_plan is not None:
+                                    text(assigned_plan.name)
+                                    if assigned_plan.is_custom:
+                                        with tag.span(classes="badge badge-warning badge-sm"):
+                                            text("Hidden")
+                                elif account.platform_fee == early_access_fees:
+                                    text("Early Member")
+                                elif account.platform_fee != standard_fees:
+                                    text("Custom")
+                                else:
+                                    text("Default Free")
 
                     # Fees row
                     with tag.div(classes="pt-4 border-t border-base-300"):

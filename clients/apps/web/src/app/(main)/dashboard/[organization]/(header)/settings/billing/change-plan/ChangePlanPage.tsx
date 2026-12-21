@@ -147,6 +147,9 @@ export default function ChangePlanPage({
   }, [visiblePlans, selectedPlanId])
 
   const isSelectedPlanFree = (selectedPlan?.price?.amount ?? 0) === 0
+  const shouldCancelPaidSubscription =
+    isSelectedPlanFree &&
+    (subscription?.subscription_id != null || !selectedPlan?.product_id)
 
   const changeKind: 'upgrade' | 'downgrade' | 'switch' | null = useMemo(() => {
     if (!selectedPlan || !subscription) return null
@@ -172,7 +175,8 @@ export default function ChangePlanPage({
     ]?.toLowerCase()
 
   const requiresCheckout =
-    isCurrentPlanFree && (selectedPlan?.price?.amount ?? 0) > 0
+    (isCurrentPlanFree || !subscription?.subscription_id) &&
+    (selectedPlan?.price?.amount ?? 0) > 0
 
   const isSubmitting =
     changePlan.isPending ||
@@ -184,8 +188,10 @@ export default function ChangePlanPage({
     let base: string
     if (requiresCheckout) {
       base = `You'll be redirected to checkout to add a payment method and complete the upgrade to ${selectedPlan.name}.`
-    } else if (isSelectedPlanFree) {
+    } else if (shouldCancelPaidSubscription) {
       base = `Your subscription will be canceled at the end of the current period. You'll then be on the free plan with standard transaction fees.`
+    } else if (isSelectedPlanFree) {
+      base = `Your plan will switch to ${selectedPlan.name} immediately.`
     } else {
       const target =
         changeKind === 'switch'
@@ -212,6 +218,7 @@ export default function ChangePlanPage({
     switchIntervalLabel,
     requiresCheckout,
     isSelectedPlanFree,
+    shouldCancelPaidSubscription,
   ])
 
   const performPlanChange = async () => {
@@ -252,7 +259,7 @@ export default function ChangePlanPage({
       return
     }
 
-    if (isSelectedPlanFree) {
+    if (shouldCancelPaidSubscription) {
       const result = await cancelSubscription.mutateAsync()
       if (result.error) {
         toast({
@@ -316,15 +323,17 @@ export default function ChangePlanPage({
 
   const ctaLabel = requiresCheckout
     ? 'Continue to checkout'
-    : isSelectedPlanFree
+    : shouldCancelPaidSubscription
       ? 'Cancel subscription'
-      : changeKind === 'upgrade'
-        ? 'Upgrade plan'
-        : changeKind === 'downgrade'
-          ? 'Downgrade plan'
-          : changeKind === 'switch'
-            ? `Switch to ${switchIntervalLabel}`
-            : 'Confirm'
+      : isSelectedPlanFree
+        ? `Switch to ${selectedPlan?.name ?? 'plan'}`
+        : changeKind === 'upgrade'
+          ? 'Upgrade plan'
+          : changeKind === 'downgrade'
+            ? 'Downgrade plan'
+            : changeKind === 'switch'
+              ? `Switch to ${switchIntervalLabel}`
+              : 'Confirm'
 
   return (
     <DashboardBody title={null} wide>
