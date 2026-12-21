@@ -74,17 +74,20 @@ class SSORequired(RepalisAuthError):
 
     @classmethod
     def schema(cls) -> type[BaseModel]:
-        if cls._schema is None:
-            cls._schema = create_model(
-                cls.__name__,
-                error=(
-                    TypeForm(Literal["SSORequired"]),
-                    Field(examples=[cls.__name__]),
-                ),
-                detail=(str, ...),
-                redirect_url=(str, ...),
-            )
-        return cls._schema
+        existing: type[BaseModel] | None = cls.__dict__.get("_schema")
+        if existing is not None:
+            return existing
+        model = create_model(
+            cls.__name__,
+            error=(
+                TypeForm(Literal["SSORequired"]),
+                Field(examples=[cls.__name__]),
+            ),
+            detail=(str, ...),
+            redirect_url=(str, ...),
+        )
+        cls._schema = model
+        return model
 
 
 class GetEmailError(RepalisAuthError):

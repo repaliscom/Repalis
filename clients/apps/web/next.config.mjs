@@ -442,7 +442,7 @@ const nextConfig = {
       {
         key: 'Permissions-Policy',
         value:
-          'payment=(), publickey-credentials-get=(), camera=(), microphone=(), geolocation=()',
+          'payment=(), publickey-credentials-get=(self), camera=(), microphone=(), geolocation=()',
       },
       {
         key: 'X-Frame-Options',

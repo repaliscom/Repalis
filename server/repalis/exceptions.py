@@ -40,8 +40,9 @@ class RepalisError(Exception):
 
     @classmethod
     def schema(cls) -> type[BaseModel]:
-        if cls._schema is not None:
-            return cls._schema
+        existing = cls.__dict__.get("_schema")
+        if existing is not None:
+            return existing
 
         error_literal = Literal[cls.__name__]  # type: ignore
 

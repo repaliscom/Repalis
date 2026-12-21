@@ -1,9 +1,11 @@
 import typing
 import uuid
+from dataclasses import dataclass
 from math import ceil
 
 import structlog
 from fastapi import Depends
+from reauth.amr import AuthenticationMethodReference
 from reauth.authentication_session import AuthenticationSession
 from reauth.crypto import get_token_hash
 from reauth.factors import FactorBase
@@ -44,6 +46,7 @@ from .oauth2.apple import AppleFactor, get_apple_factor
 from .oauth2.github import GitHubFactor, get_github_factor
 from .oauth2.google import GoogleFactor, get_google_factor
 from .oauth2.state import OAuth2StateService, get_oauth2_state_service
+from .passkey.repository import PasskeyRepository
 from .sso.factor import build_sso_factor
 
 if typing.TYPE_CHECKING:
@@ -317,6 +320,36 @@ class BackupCodesFactor(BackupCodesFactorBase):
         await self.session.flush()
 
 
+@dataclass
+class PasskeyEnrollment:
+    id: typing.Any | None
+    identity_id: typing.Any
+
+
+class PasskeyFactor(FactorBase[PasskeyEnrollment]):
+    AMR = AuthenticationMethodReference.HWK
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+        # A passkey verifies both device possession and biometric/PIN user
+        # verification, so it satisfies the full multi-factor requirement (step 0 -> 2).
+        super().__init__(identifier="passkey", step=0, advance_by=2)
+
+    async def get_enrollment(self, identity_id: uuid.UUID) -> PasskeyEnrollment | None:
+        passkey_obj = await PasskeyRepository.from_session(
+            self.session
+        ).get_first_by_user(identity_id)
+        if passkey_obj is None:
+            return None
+        return PasskeyEnrollment(id=passkey_obj.id, identity_id=passkey_obj.user_id)
+
+
+async def get_passkey_factor(
+    session: AsyncSession = Depends(get_db_session),
+) -> PasskeyFactor:
+    return PasskeyFactor(session)
+
+
 async def get_email_otp_factor(
     session: AsyncSession = Depends(get_db_session),
 ) -> EmailOTPFactor:
@@ -337,6 +370,7 @@ async def get_backup_codes_factor(
 
 async def get_factors(
     email_otp_factor: EmailOTPFactor = Depends(get_email_otp_factor),
+    passkey_factor: PasskeyFactor = Depends(get_passkey_factor),
     totp_factor: TOTPFactor = Depends(get_totp_factor),
     backup_codes_factor: BackupCodesFactor = Depends(get_backup_codes_factor),
     apple_factor: AppleFactor = Depends(get_apple_factor),
@@ -345,6 +379,7 @@ async def get_factors(
 ) -> set[FactorBase[typing.Any]]:
     return {
         email_otp_factor,
+        passkey_factor,
         totp_factor,
         backup_codes_factor,
         apple_factor,

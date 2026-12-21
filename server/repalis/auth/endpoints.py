@@ -61,6 +61,7 @@ from .factors import (
 from .helpers import get_sso_redirect_url
 from .oauth2.apple import get_apple_factor
 from .oauth2.router import get_oauth_link_router, get_oauth_login_router
+from .passkey.endpoints import router as passkey_router
 from .schemas import AuthenticationSession as AuthenticationSessionSchema
 from .schemas import (
     BackupCodesEnrollment,
@@ -92,6 +93,7 @@ router.include_router(get_oauth_login_router(get_github_factor, "github"))
 router.include_router(get_oauth_link_router(get_github_factor, "github"))
 router.include_router(get_oauth_login_router(get_google_factor, "google"))
 router.include_router(get_oauth_link_router(get_google_factor, "google"))
+router.include_router(passkey_router)
 router.include_router(sso_login_router)
 
 

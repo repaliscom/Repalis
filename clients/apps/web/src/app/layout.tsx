@@ -64,6 +64,8 @@ export default async function RootLayout({
           />
         )}
         <link href="/favicon.svg" rel="icon" type="image/svg+xml" />
+        <link href="/assets/brand/app-icon.png" rel="apple-touch-icon" />
+        <link href="/manifest.webmanifest" rel="manifest" />
         {CONFIG.ENVIRONMENT === 'development' ? (
           <link href="/favicon-dev.png" rel="icon" />
         ) : (

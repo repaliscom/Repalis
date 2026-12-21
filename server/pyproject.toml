@@ -76,6 +76,7 @@ dependencies = [
   "joserfc>=1.7.4",
   "py-svg-hush>=0.3.0",
   "dnspython>=2.9.2",
+  "webauthn>=2.5.0",
 ]
 
 [dependency-groups]

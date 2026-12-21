@@ -160,7 +160,9 @@ class Settings(BaseSettings):
     BACKOFFICE_GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
     BACKOFFICE_GOOGLE_HOSTED_DOMAIN: str = ""
     BACKOFFICE_DEVELOPMENT_MODE: bool = False
-    BACKOFFICE_AUTHENTICATION_SESSION_COOKIE_KEY: str = "repalis_backoffice_auth_session"
+    BACKOFFICE_AUTHENTICATION_SESSION_COOKIE_KEY: str = (
+        "repalis_backoffice_auth_session"
+    )
     BACKOFFICE_AUTHENTICATION_SESSION_TTL: timedelta = timedelta(minutes=15)
     BACKOFFICE_USER_SESSION_COOKIE_KEY: str = "repalis_backoffice_session"
     BACKOFFICE_USER_SESSION_TTL: timedelta = timedelta(hours=12)
@@ -200,6 +202,12 @@ class Settings(BaseSettings):
     USER_SESSION_FRESHNESS_TTL: timedelta = timedelta(hours=1)
     USER_SESSION_COOKIE_KEY: str = "repalis_session"
     USER_SESSION_COOKIE_DOMAIN: str | None = "127.0.0.1"
+
+    # WebAuthn / Passkeys
+    WEBAUTHN_RP_NAME: str = "Repalis"
+    WEBAUTHN_RP_ID: str | None = None
+    WEBAUTHN_ALLOWED_ORIGINS: set[str] = set()
+    WEBAUTHN_CHALLENGE_TTL_SECONDS: int = 300
 
     # Customer session
     CUSTOMER_SESSION_TTL: timedelta = timedelta(hours=1)
@@ -548,7 +556,9 @@ class Settings(BaseSettings):
         state="US-CA",
         country=CountryAlpha2("US"),
     )
-    INVOICES_ADDITIONAL_INFO: str | None = "[support@repalis.com](mailto:support@repalis.com)"
+    INVOICES_ADDITIONAL_INFO: str | None = (
+        "[support@repalis.com](mailto:support@repalis.com)"
+    )
     INVOICES_VAT_NUMBERS: dict[str, str] = {}
     PAYOUT_INVOICES_PREFIX: str = "REPALIS-"
 

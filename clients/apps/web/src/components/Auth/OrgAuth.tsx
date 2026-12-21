@@ -12,6 +12,7 @@ import AppleLoginButton from './AppleLoginButton'
 import EmailOTPForm from './EmailOTPForm'
 import GitHubLoginButton from './GitHubLoginButton'
 import GoogleLoginButton from './GoogleLoginButton'
+import PasskeyLoginButton from './PasskeyLoginButton'
 import SSOLoginButton from './SSOLoginButton'
 
 type AuthenticationSession = schemas['AuthenticationSession']
@@ -121,7 +122,8 @@ const OrgAuth = ({ slug, returnTo }: { slug: string; returnTo?: string }) => {
   const hasGithub = factors.some((f) => f.type === 'github')
   const hasGoogle = factors.some((f) => f.type === 'google')
   const hasEmail = factors.some((f) => f.type === 'email_otp')
-  const hasBaseFactor = hasApple || hasGithub || hasGoogle || hasEmail
+  const hasPasskey = factors.some((f) => f.type === 'passkey')
+  const hasBaseFactor = hasApple || hasGithub || hasGoogle || hasEmail || hasPasskey
 
   return (
     <Box flexDirection="column" gap="l">
@@ -159,6 +161,13 @@ const OrgAuth = ({ slug, returnTo }: { slug: string; returnTo?: string }) => {
       )}
       {hasEmail && (
         <EmailOTPForm authenticationSession={session} returnTo={returnTo} />
+      )}
+      {hasPasskey && (
+        <PasskeyLoginButton
+          authenticationSession={session}
+          organizationSlug={slug}
+          returnTo={returnTo}
+        />
       )}
     </Box>
   )

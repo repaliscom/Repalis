@@ -7,6 +7,7 @@ import IdentityVerificationSettings from '@/components/Settings/IdentityVerifica
 import { NotificationRecipientsSettings } from '@/components/Settings/NotificationRecipientsSettings'
 import OAuthSettings from '@/components/Settings/OAuth/OAuthSettings'
 import OrganizationNotificationSettings from '@/components/Settings/OrganizationNotificationSettings'
+import PasskeySettings from '@/components/Settings/PasskeySettings'
 import PersonalInformationSettings from '@/components/Settings/PersonalInformationSettings'
 import { SettingsSection } from '@/components/Settings/SettingsGroup'
 import TwoFactorSettings from '@/components/Settings/TwoFactorSettings'
@@ -63,6 +64,9 @@ export const ProfileSettings = () => (
 
 export const SecuritySettings = () => (
   <>
+    <SettingsSection title="Passkeys">
+      <PasskeySettings />
+    </SettingsSection>
     <SettingsSection title="Authentication methods">
       <AuthenticationSettings />
     </SettingsSection>

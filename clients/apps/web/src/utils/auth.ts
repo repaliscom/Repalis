@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 
 export type LoginMethod =
   | 'email_otp'
+  | 'passkey'
   | 'totp'
   | 'backup_codes'
   | 'apple'

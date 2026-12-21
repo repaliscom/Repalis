@@ -118,6 +118,71 @@ export const useBackupCodesVerify = () =>
       api.POST('/v1/auth/backup-codes/verify', { body }),
   })
 
+export const usePasskeys = () =>
+  useQuery({
+    queryKey: ['passkeys'],
+    queryFn: () => unwrap(api.GET('/v1/auth/passkey')),
+    retry: false,
+  })
+
+export const usePasskeyRegisterOptions = () =>
+  useMutation({
+    mutationFn: () => api.POST('/v1/auth/passkey/register/options'),
+  })
+
+export const usePasskeyRegisterVerify = () =>
+  useMutation({
+    mutationFn: (body: schemas['PasskeyRegisterVerify']) =>
+      api.POST('/v1/auth/passkey/register/verify', { body }),
+    onSuccess: async (result) => {
+      if (result.error) return
+      await getQueryClient().invalidateQueries({ queryKey: ['passkeys'] })
+    },
+  })
+
+export const usePasskeyRename = () =>
+  useMutation({
+    mutationFn: ({
+      passkeyId,
+      deviceName,
+    }: {
+      passkeyId: string
+      deviceName: string
+    }) =>
+      api.PATCH('/v1/auth/passkey/{passkey_id}', {
+        params: { path: { passkey_id: passkeyId } },
+        body: { device_name: deviceName },
+      }),
+    onSuccess: async (result) => {
+      if (result.error) return
+      await getQueryClient().invalidateQueries({ queryKey: ['passkeys'] })
+    },
+  })
+
+export const usePasskeyDelete = () =>
+  useMutation({
+    mutationFn: (passkeyId: string) =>
+      api.DELETE('/v1/auth/passkey/{passkey_id}', {
+        params: { path: { passkey_id: passkeyId } },
+      }),
+    onSuccess: async (result) => {
+      if (result.error) return
+      await getQueryClient().invalidateQueries({ queryKey: ['passkeys'] })
+    },
+  })
+
+export const usePasskeyLoginOptions = () =>
+  useMutation({
+    mutationFn: (body: schemas['PasskeyLoginOptionsRequest']) =>
+      api.POST('/v1/auth/passkey/login/options', { body }),
+  })
+
+export const usePasskeyLoginVerify = () =>
+  useMutation({
+    mutationFn: (body: schemas['PasskeyLoginVerify']) =>
+      api.POST('/v1/auth/passkey/login/verify', { body }),
+  })
+
 export const useTOTPStatus = () =>
   useQuery({
     queryKey: ['totp', 'status'],

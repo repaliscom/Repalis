@@ -24,6 +24,7 @@ interface EmailOTPFormProps {
   returnTo?: string
   signup?: boolean
   onCodeSent?: (email: string) => void
+  onEmailChange?: (email: string) => void
 }
 
 const TURNSTILE_ACTION = 'turnstile-spin-v2'
@@ -33,6 +34,7 @@ const EmailOTPForm = ({
   returnTo,
   signup,
   onCodeSent,
+  onEmailChange,
 }: EmailOTPFormProps) => {
   const form = useForm<{ email: string }>({
     defaultValues: {
@@ -140,6 +142,10 @@ const EmailOTPForm = ({
                       autoComplete="off"
                       data-1p-ignore
                       {...field}
+                      onChange={(e) => {
+                        field.onChange(e)
+                        onEmailChange?.(e.target.value)
+                      }}
                       onFocus={executeTurnstile}
                     />
                   </FormControl>

@@ -3063,9 +3063,6 @@ export interface paths {
      * List Available Plans
      * @description List the plans this organization can subscribe to.
      *
-     *     The free plan is synthesized (no underlying Repalis product); selecting it in
-     *     the UI cancels the active subscription instead of creating one.
-     *
      *     **Scopes**: `organizations:read` `organizations:write`
      */
     get: operations['organizations:list_plans']
@@ -4769,6 +4766,130 @@ export interface paths {
     get: operations['transactions:get_summary']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/auth/passkey': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Passkeys
+     * @description List registered passkeys for the signed-in user.
+     */
+    get: operations['auth:auth:list_passkeys']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/auth/passkey/register/options': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Register Options
+     * @description Start passkey enrollment for the signed-in user.
+     */
+    post: operations['auth:auth:register_options']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/auth/passkey/register/verify': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Register Verify
+     * @description Verify and store a new passkey credential.
+     */
+    post: operations['auth:auth:register_verify']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/auth/passkey/{passkey_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Delete Passkey
+     * @description Remove a registered passkey.
+     */
+    delete: operations['auth:auth:delete_passkey']
+    options?: never
+    head?: never
+    /**
+     * Rename Passkey
+     * @description Rename a registered passkey.
+     */
+    patch: operations['auth:auth:rename_passkey']
+    trace?: never
+  }
+  '/v1/auth/passkey/login/options': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Login Options
+     * @description Generate a WebAuthn assertion challenge for passkey login.
+     */
+    post: operations['auth:auth:login_options']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/auth/passkey/login/verify': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Login Verify
+     * @description Verify a passkey assertion and advance the authentication session.
+     */
+    post: operations['auth:auth:login_verify']
     delete?: never
     options?: never
     head?: never
@@ -10082,6 +10203,7 @@ export interface components {
         | 'email_otp'
         | 'github'
         | 'google'
+        | 'passkey'
         | 'totp'
     }
     Benefit:
@@ -32030,8 +32152,8 @@ export interface components {
     /** OrganizationBillingDetailsUpdate */
     OrganizationBillingDetailsUpdate: {
       /** Billing Name */
-      billing_name?: string
-      billing_address?: components['schemas']['AddressInput']
+      billing_name?: string | null
+      billing_address?: components['schemas']['AddressInput'] | null
       /** Tax Id */
       tax_id?: string | null
     }
@@ -34702,7 +34824,12 @@ export interface components {
      * @description Who moves a step forward.
      * @enum {string}
      */
-    PanStepOwner: 'merchant' | 'repalis_ops' | 'repalis_app' | 'stripe' | 'provider'
+    PanStepOwner:
+      | 'merchant'
+      | 'repalis_ops'
+      | 'repalis_app'
+      | 'stripe'
+      | 'provider'
     /**
      * PanStepStatus
      * @enum {string}
@@ -34844,6 +34971,74 @@ export interface components {
       error: 'PanTransferUnavailable'
       /** Detail */
       detail: string
+    }
+    /** PasskeyList */
+    PasskeyList: {
+      /** Items */
+      items: components['schemas']['PasskeyRead'][]
+    }
+    /** PasskeyLoginOptionsRequest */
+    PasskeyLoginOptionsRequest: {
+      /** Email */
+      email?: string | null
+    }
+    /** PasskeyLoginVerify */
+    PasskeyLoginVerify: {
+      /** Challenge Token */
+      challenge_token: string
+      /** Credential */
+      credential: {
+        [key: string]: unknown
+      }
+    }
+    /** PasskeyOptionsResponse */
+    PasskeyOptionsResponse: {
+      /** Challenge Token */
+      challenge_token: string
+      /** Options */
+      options: {
+        [key: string]: unknown
+      }
+    }
+    /** PasskeyRead */
+    PasskeyRead: {
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** Device Name */
+      device_name: string
+      /** Device Type */
+      device_type: string
+      /** Backed Up */
+      backed_up: boolean
+      /** Transports */
+      transports: string[]
+      /**
+       * Created At
+       * Format: date-time
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /** Last Used At */
+      last_used_at?: string | null
+    }
+    /** PasskeyRegisterVerify */
+    PasskeyRegisterVerify: {
+      /** Challenge Token */
+      challenge_token: string
+      /** Credential */
+      credential: {
+        [key: string]: unknown
+      }
+      /** Device Name */
+      device_name?: string | null
+    }
+    /** PasskeyRename */
+    PasskeyRename: {
+      /** Device Name */
+      device_name: string
     }
     /** PauseResumeNotAllowed */
     PauseResumeNotAllowed: {
@@ -35549,39 +35744,6 @@ export interface components {
       | 'disputed'
       | 'charge_disputed'
       | 'cancelled'
-    /** RepalisAuthError */
-    RepalisAuthError: {
-      /**
-       * Error
-       * @example RepalisAuthError
-       * @constant
-       */
-      error: 'RepalisAuthError'
-      /** Detail */
-      detail: string
-    }
-    /** RepalisSelfPaidSubscriptionAlreadyExists */
-    RepalisSelfPaidSubscriptionAlreadyExists: {
-      /**
-       * Error
-       * @example RepalisSelfPaidSubscriptionAlreadyExists
-       * @constant
-       */
-      error: 'RepalisSelfPaidSubscriptionAlreadyExists'
-      /** Detail */
-      detail: string
-    }
-    /** RepalisSelfPaymentMethodInUse */
-    RepalisSelfPaymentMethodInUse: {
-      /**
-       * Error
-       * @example RepalisSelfPaymentMethodInUse
-       * @constant
-       */
-      error: 'RepalisSelfPaymentMethodInUse'
-      /** Detail */
-      detail: string
-    }
     /**
      * PortalAuthenticatedUser
      * @description Information about the authenticated portal user.
@@ -37716,6 +37878,39 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       published_at: string
+    }
+    /** RepalisAuthError */
+    RepalisAuthError: {
+      /**
+       * Error
+       * @example RepalisAuthError
+       * @constant
+       */
+      error: 'RepalisAuthError'
+      /** Detail */
+      detail: string
+    }
+    /** RepalisSelfPaidSubscriptionAlreadyExists */
+    RepalisSelfPaidSubscriptionAlreadyExists: {
+      /**
+       * Error
+       * @example RepalisSelfPaidSubscriptionAlreadyExists
+       * @constant
+       */
+      error: 'RepalisSelfPaidSubscriptionAlreadyExists'
+      /** Detail */
+      detail: string
+    }
+    /** RepalisSelfPaymentMethodInUse */
+    RepalisSelfPaymentMethodInUse: {
+      /**
+       * Error
+       * @example RepalisSelfPaymentMethodInUse
+       * @constant
+       */
+      error: 'RepalisSelfPaymentMethodInUse'
+      /** Detail */
+      detail: string
     }
     /** ResourceNotFound */
     ResourceNotFound: {
@@ -61151,6 +61346,294 @@ export interface operations {
       }
     }
   }
+  'auth:auth:list_passkeys': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PasskeyList']
+        }
+      }
+    }
+  }
+  'auth:auth:register_options': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PasskeyOptionsResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SessionNotFreshError']
+            | components['schemas']['RepalisAuthError']
+        }
+      }
+    }
+  }
+  'auth:auth:register_verify': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PasskeyRegisterVerify']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PasskeyRead']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SessionNotFreshError']
+            | components['schemas']['RepalisAuthError']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RepalisAuthError']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'auth:auth:delete_passkey': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        passkey_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SessionNotFreshError']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'auth:auth:rename_passkey': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        passkey_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PasskeyRename']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PasskeyRead']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SessionNotFreshError']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'auth:auth:login_options': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PasskeyLoginOptionsRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PasskeyOptionsResponse']
+        }
+      }
+      /** @description The email domain signs in through single sign-on */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SSORequired']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'auth:auth:login_verify': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PasskeyLoginVerify']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AuthenticationSession']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RepalisAuthError']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'auth:auth.sso.start': {
     parameters: {
       query?: never
@@ -74449,7 +74932,15 @@ export const balanceRefundReversalEventNameValues: ReadonlyArray<
 > = ['balance.refund_reversal']
 export const baseFactorTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['BaseFactor']['type']
-> = ['apple', 'backup_codes', 'email_otp', 'github', 'google', 'totp']
+> = [
+  'apple',
+  'backup_codes',
+  'email_otp',
+  'github',
+  'google',
+  'passkey',
+  'totp',
+]
 export const benefitCustomTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['BenefitCustom']['type']
 > = ['custom']

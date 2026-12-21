@@ -3,17 +3,21 @@
 import { type EventName } from '@/hooks/posthog'
 import { schemas } from '@repalis/client'
 import { type LoginMethod } from '@/utils/auth'
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import GoogleLoginButton from './GoogleLoginButton'
 import EmailOTPForm from './EmailOTPForm'
 import AppleLoginButton from './AppleLoginButton'
 import AuthTermsFooter from './AuthTermsFooter'
 import GitHubLoginButton from './GitHubLoginButton'
+import PasskeyLoginButton from './PasskeyLoginButton'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useImpressionEvent } from '@/hooks/useImpressionEvent'
 import { type JsonType } from '@posthog/core'
 
-type OAuthFactor = Exclude<LoginMethod, 'email_otp' | 'totp'>
+type OAuthFactor = Exclude<
+  LoginMethod,
+  'email_otp' | 'passkey' | 'totp' | 'backup_codes' | 'sso'
+>
 const OAUTH_FACTORS: OAuthFactor[] = ['apple', 'github', 'google']
 
 const isOAuthFactor = (
@@ -36,6 +40,7 @@ const Auth = ({
 }) => {
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const [emailInput, setEmailInput] = useState('')
 
   const eventName: EventName = signup
     ? 'global:user:signup:view'
@@ -121,8 +126,18 @@ const Auth = ({
             returnTo={returnTo}
             signup={signup}
             onCodeSent={onCodeSent}
+            onEmailChange={setEmailInput}
           />
         </LastUsedWrapper>
+        {!signup && (
+          <LastUsedWrapper show={lastLoginMethod === 'passkey'}>
+            <PasskeyLoginButton
+              authenticationSession={authenticationSession}
+              email={emailInput}
+              returnTo={returnTo}
+            />
+          </LastUsedWrapper>
+        )}
       </div>
       <AuthTermsFooter />
     </div>

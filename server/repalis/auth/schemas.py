@@ -14,13 +14,26 @@ from .sso.factor import SSOFactorMixin
 
 # The login method recorded in the `repalis_last_login_method` cookie.
 LoginMethod = typing.Literal[
-    "email_otp", "totp", "backup_codes", "apple", "github", "google", "sso"
+    "email_otp",
+    "passkey",
+    "totp",
+    "backup_codes",
+    "apple",
+    "github",
+    "google",
+    "sso",
 ]
 
 
 class BaseFactor(Schema):
     type: typing.Literal[
-        "email_otp", "totp", "backup_codes", "apple", "github", "google"
+        "email_otp",
+        "passkey",
+        "totp",
+        "backup_codes",
+        "apple",
+        "github",
+        "google",
     ]
 
 

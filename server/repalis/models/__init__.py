@@ -95,6 +95,7 @@ from .organization_review import OrganizationReview
 from .organization_review_feedback import OrganizationReviewFeedback
 from .organization_risk_signal import OrganizationRiskSignal
 from .organization_sso_connection import OrganizationSSOConnection
+from .passkey import Passkey
 from .payment import Payment
 from .payment_method import PaymentMethod
 from .payout import Payout
@@ -246,6 +247,7 @@ __all__ = [
     "OrganizationReviewFeedback",
     "OrganizationRiskSignal",
     "OrganizationSSOConnection",
+    "Passkey",
     "Payment",
     "PaymentMethod",
     "Payout",
