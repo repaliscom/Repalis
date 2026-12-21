@@ -993,3 +993,110 @@ class TestEditCatalogLimits:
         await session.refresh(organization)
         assert organization.products_limit == 25
         assert organization.benefits_limit == 0
+
+
+@pytest.mark.anyio
+class TestEditFees:
+    async def test_edit_fees_updates_only_target_org(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user: User,
+    ) -> None:
+        account_vip = await create_account(save_fixture, user)
+        account_normal = await create_account(save_fixture, user)
+        org_vip = await create_organization(
+            save_fixture,
+            account=account_vip,
+            name_prefix="vip-seller",
+        )
+        await create_organization(
+            save_fixture,
+            account=account_normal,
+            name_prefix="normal-seller",
+        )
+
+        url = f"/organizations/{org_vip.id}/edit-fees"
+        get_response = await backoffice_client.get(url)
+        assert get_response.status_code == 200
+        assert 'name="platform_fee_percent"' in get_response.text
+        assert 'name="platform_fee_fixed"' in get_response.text
+        assert 'name="subscription_fee_percent"' in get_response.text
+        assert 'name="processor_fees_applicable"' in get_response.text
+
+        post_response = await backoffice_client.post(
+            url,
+            data={
+                "platform_fee_percent": "2.90",
+                "platform_fee_fixed": "0.00",
+                "subscription_fee_percent": "0.00",
+            },
+        )
+        assert post_response.status_code == 307
+
+        await session.refresh(account_vip)
+        await session.refresh(account_normal)
+        assert account_vip.platform_fee == (290, 0, 0)
+        assert account_vip.processor_fees_applicable is False
+        assert account_normal.platform_fee == (500, 50, 0)
+        assert account_normal.processor_fees_applicable is True
+
+        detail_response = await backoffice_client.get(
+            f"/organizations/{org_vip.id}?section=account"
+        )
+        assert detail_response.status_code == 200
+        assert "2.90% + $0.00" in detail_response.text
+        assert "Custom" in detail_response.text
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {
+                "platform_fee_percent": "-1",
+                "platform_fee_fixed": "0.00",
+                "subscription_fee_percent": "0.00",
+            },
+            {
+                "platform_fee_percent": "50.01",
+                "platform_fee_fixed": "0.00",
+                "subscription_fee_percent": "0.00",
+            },
+            {
+                "platform_fee_percent": "2.123",
+                "platform_fee_fixed": "0.00",
+                "subscription_fee_percent": "0.00",
+            },
+            {
+                "platform_fee_percent": "2.00",
+                "platform_fee_fixed": "100.01",
+                "subscription_fee_percent": "0.00",
+            },
+            {
+                "platform_fee_percent": "abc",
+                "platform_fee_fixed": "0.00",
+                "subscription_fee_percent": "0.00",
+            },
+        ],
+    )
+    async def test_edit_fees_rejects_invalid_values(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user: User,
+        payload: dict[str, str],
+    ) -> None:
+        account = await create_account(save_fixture, user)
+        org = await create_organization(
+            save_fixture,
+            account=account,
+            name_prefix="validation-seller",
+        )
+        url = f"/organizations/{org.id}/edit-fees"
+
+        response = await backoffice_client.post(url, data=payload)
+        assert response.status_code == 200
+        await session.refresh(account)
+        assert account.platform_fee == (500, 50, 0)
+        assert account.processor_fees_applicable is True

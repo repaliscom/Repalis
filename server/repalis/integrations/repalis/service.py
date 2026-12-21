@@ -265,23 +265,38 @@ class RepalisSelfService:
         """Return the synthesized free plan for an organization.
 
         Orgs on the free tier whose Account fees match the early-access constants
-        get the "Early Member" variant; everyone else gets the standard "Free"
-        plan with platform defaults. Subscribed orgs always see standard Free,
-        since their Account fees reflect the active paid plan's grant.
+        get the "Early Member" variant; orgs with overridden custom fees get the
+        "Custom" variant showing their exact account rate; everyone else gets
+        the standard "Free" plan with platform defaults. Subscribed orgs always
+        see standard Free, since their Account fees reflect the active paid
+        plan's grant.
         """
+        standard_fees = (
+            settings.PLATFORM_FEE_BASIS_POINTS,
+            settings.PLATFORM_FEE_FIXED,
+            settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS,
+        )
+        early_access_fees = (
+            settings.PLATFORM_FEE_BASIS_POINTS_EARLY_ACCESS,
+            settings.PLATFORM_FEE_FIXED_EARLY_ACCESS,
+            settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS_EARLY_ACCESS,
+        )
         if subscription is None:
             account = await AccountRepository.from_session(session).get_by_organization(
                 organization_id
             )
-            if account is not None and account.platform_fee == (
-                settings.PLATFORM_FEE_BASIS_POINTS_EARLY_ACCESS,
-                settings.PLATFORM_FEE_FIXED_EARLY_ACCESS,
-                settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS_EARLY_ACCESS,
-            ):
-                return OrganizationPlan.early_member(
-                    fee_percent=settings.PLATFORM_FEE_BASIS_POINTS_EARLY_ACCESS,
-                    fee_fixed=settings.PLATFORM_FEE_FIXED_EARLY_ACCESS,
-                )
+            if account is not None:
+                if account.platform_fee == early_access_fees:
+                    return OrganizationPlan.early_member(
+                        fee_percent=settings.PLATFORM_FEE_BASIS_POINTS_EARLY_ACCESS,
+                        fee_fixed=settings.PLATFORM_FEE_FIXED_EARLY_ACCESS,
+                    )
+                if account.platform_fee != standard_fees:
+                    basis_points, fixed_cents, _ = account.platform_fee
+                    return OrganizationPlan.custom_plan(
+                        fee_percent=basis_points,
+                        fee_fixed=fixed_cents,
+                    )
         return OrganizationPlan.free(
             fee_percent=settings.PLATFORM_FEE_BASIS_POINTS,
             fee_fixed=settings.PLATFORM_FEE_FIXED,

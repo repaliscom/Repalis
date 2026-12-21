@@ -8,6 +8,7 @@ from babel.dates import format_timedelta
 from fastapi import Request
 from tagflow import tag, text
 
+from repalis.config import settings
 from repalis.models import AccountCredit, Organization
 
 from ....components import button, card
@@ -60,15 +61,38 @@ class AccountSection:
                 with tag.div(classes="flex items-center justify-between mb-4"):
                     with tag.h2(classes="text-lg font-bold"):
                         text("Account")
-                    with tag.a(
-                        href=f"{request.url_for('payouts:list')}?query={self.org.account.id}",
-                        classes="btn btn-secondary btn-sm",
-                    ):
-                        text("View Payouts →")
+                    with tag.div(classes="flex items-center gap-2"):
+                        with button(
+                            variant="secondary",
+                            size="sm",
+                            hx_get=str(
+                                request.url_for(
+                                    "organizations:edit_fees",
+                                    organization_id=self.org.id,
+                                )
+                            ),
+                            hx_target="#modal",
+                        ):
+                            text("Edit Fees")
+                        with tag.a(
+                            href=f"{request.url_for('payouts:list')}?query={self.org.account.id}",
+                            classes="btn btn-secondary btn-sm",
+                        ):
+                            text("View Payouts →")
 
                 account = self.org.account
                 basis_points, fixed_cents, subscription_basis_points = (
                     account.platform_fee
+                )
+                standard_fees = (
+                    settings.PLATFORM_FEE_BASIS_POINTS,
+                    settings.PLATFORM_FEE_FIXED,
+                    settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS,
+                )
+                early_access_fees = (
+                    settings.PLATFORM_FEE_BASIS_POINTS_EARLY_ACCESS,
+                    settings.PLATFORM_FEE_FIXED_EARLY_ACCESS,
+                    settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS_EARLY_ACCESS,
                 )
 
                 with tag.div(classes="space-y-4"):
@@ -106,10 +130,20 @@ class AccountSection:
                                     classes="text-sm text-base-content/60 mb-1"
                                 ):
                                     text("Platform Fee Rate")
-                                with tag.div(classes="font-semibold"):
+                                with tag.div(classes="flex items-center gap-2 font-semibold"):
                                     text(
                                         f"{basis_points / 100:.2f}% + {_format_cents(fixed_cents)}"
                                     )
+                                    if account.platform_fee == early_access_fees:
+                                        with tag.span(
+                                            classes="badge badge-info badge-sm"
+                                        ):
+                                            text("Early Member")
+                                    elif account.platform_fee != standard_fees:
+                                        with tag.span(
+                                            classes="badge badge-success badge-sm"
+                                        ):
+                                            text("Custom")
 
                             with tag.div():
                                 with tag.div(

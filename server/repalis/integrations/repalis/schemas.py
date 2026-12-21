@@ -105,6 +105,23 @@ class OrganizationPlan(Schema):
         )
 
     @classmethod
+    def custom_plan(
+        cls, *, fee_percent: int, fee_fixed: int, currency: str = "usd"
+    ) -> "OrganizationPlan":
+        return cls(
+            product_id=None,
+            name="Custom",
+            tier="Custom",
+            description="Custom pricing tailored for your organization.",
+            recurring_interval=None,
+            price=OrganizationPlanPrice(amount=0, currency=currency),
+            transaction_fee=OrganizationPlanFee(percent=fee_percent, fixed=fee_fixed),
+            highlight=False,
+            custom=True,
+            features=["All features to sell", "Standard Support"],
+        )
+
+    @classmethod
     def from_sdk(cls, product: "Product") -> "OrganizationPlan":
         metadata = product.metadata or {}
         fixed_price = next(

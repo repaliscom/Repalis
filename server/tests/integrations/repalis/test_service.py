@@ -505,6 +505,25 @@ class TestResolveFreePlan:
         assert plan.transaction_fee.percent == settings.PLATFORM_FEE_BASIS_POINTS
         assert plan.transaction_fee.fixed == settings.PLATFORM_FEE_FIXED
 
+    async def test_custom_account_gets_custom_plan(
+        self,
+        read_session_mock: AsyncReadSession,
+        account_repository_mock: MagicMock,
+    ) -> None:
+        account = MagicMock()
+        account.platform_fee = (200, 0, 0)
+        account_repository_mock.get_by_organization.return_value = account
+
+        plan = await repalis_self.resolve_free_plan(
+            read_session_mock, ORG_A, subscription=None
+        )
+
+        assert plan.name == "Custom"
+        assert plan.custom is True
+        assert plan.transaction_fee is not None
+        assert plan.transaction_fee.percent == 200
+        assert plan.transaction_fee.fixed == 0
+
     async def test_no_account_gets_standard_free(
         self,
         read_session_mock: AsyncReadSession,

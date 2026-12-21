@@ -12,6 +12,7 @@ import math
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, cast
 
 import stripe as stripe_lib
@@ -26,6 +27,7 @@ from sse_starlette.sse import EventSourceResponse
 from tagflow import tag, text
 
 from repalis.account.repository import AccountRepository
+from repalis.account.service import account as account_service
 from repalis.account_credit.repository import AccountCreditRepository
 from repalis.account_credit.service import account_credit_service
 from repalis.backoffice.routing import BackofficeRouter
@@ -4783,6 +4785,199 @@ async def delete_payout_account(
     modal_view = DeletePayoutAccountModal(payout_account, form_action, validation_error)
     with modal_view.render():
         pass
+
+    return None
+
+
+def _parse_hundredths(raw: object, *, label: str, min_value: int, max_value: int) -> int:
+    value_str = str(raw if raw is not None else "").strip()
+    if not value_str:
+        raise ValueError(f"{label} is required")
+    try:
+        amount = Decimal(value_str)
+    except InvalidOperation as e:
+        raise ValueError(f"{label} must be a valid number") from e
+    if not amount.is_finite():
+        raise ValueError(f"{label} must be a finite number")
+    scaled = amount * 100
+    if scaled != scaled.to_integral_value():
+        raise ValueError(f"{label} supports at most 2 decimal places")
+    result = int(scaled.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    if result < min_value or result > max_value:
+        raise ValueError(
+            f"{label} must be between {min_value / 100:.2f} and {max_value / 100:.2f}"
+        )
+    return result
+
+
+@router.api_route(
+    "/{organization_id}/edit-fees",
+    name="organizations:edit_fees",
+    methods=["GET", "POST"],
+    response_model=None,
+)
+async def edit_fees(
+    request: Request,
+    organization_id: UUID4,
+    session: AsyncSession = Depends(get_db_session),
+) -> HXRedirectResponse | None:
+    """Edit custom platform commission fees for an organization's account."""
+    repository = OrganizationRepository(session)
+    organization = await repository.get_by_id(
+        organization_id, options=(joinedload(Organization.account),)
+    )
+    if not organization:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    if organization.account is None:
+        raise HTTPException(status_code=404, detail="Organization account not found")
+
+    account = organization.account
+    current_bps, current_fixed_cents, current_sub_bps = account.platform_fee
+
+    if request.method == "POST":
+        form_data = await request.form()
+        try:
+            fee_bps = _parse_hundredths(
+                form_data.get("platform_fee_percent"),
+                label="Platform Fee (%)",
+                min_value=0,
+                max_value=5000,
+            )
+            fee_fixed_cents = _parse_hundredths(
+                form_data.get("platform_fee_fixed"),
+                label="Fixed Fee ($)",
+                min_value=0,
+                max_value=10000,
+            )
+            subscription_fee_bps = _parse_hundredths(
+                form_data.get("subscription_fee_percent"),
+                label="Subscription Fee (%)",
+                min_value=0,
+                max_value=5000,
+            )
+        except ValueError as e:
+            await add_toast(request, str(e), "error")
+            return None
+
+        processor_fees_applicable = "processor_fees_applicable" in form_data
+
+        await account_service.set_platform_fee(
+            session,
+            account,
+            fee_percent=fee_bps,
+            fee_fixed=fee_fixed_cents,
+            subscription_fee_percent=subscription_fee_bps,
+        )
+        await AccountRepository.from_session(session).update(
+            account,
+            update_dict={"processor_fees_applicable": processor_fees_applicable},
+        )
+
+        await add_toast(
+            request,
+            f"Updated fees to {fee_bps / 100:.2f}% + ${fee_fixed_cents / 100:.2f} "
+            f"(sub {subscription_fee_bps / 100:.2f}%)",
+            "success",
+        )
+        return HXRedirectResponse(
+            request,
+            str(
+                request.url_for("organizations:detail", organization_id=organization_id)
+            )
+            + "?section=account",
+        )
+
+    with modal("Edit Commission Fees", open=True):
+        with tag.form(
+            id="edit-fees-form",
+            hx_post=str(
+                request.url_for(
+                    "organizations:edit_fees", organization_id=organization_id
+                )
+            ),
+            classes="space-y-4",
+        ):
+            with tag.div(classes="text-xs text-base-content/60"):
+                text(
+                    f"Applies only to future orders for {organization.name}. "
+                    f"Standard: {settings.PLATFORM_FEE_BASIS_POINTS / 100:.2f}% + "
+                    f"${settings.PLATFORM_FEE_FIXED / 100:.2f} · "
+                    f"Early Member: {settings.PLATFORM_FEE_BASIS_POINTS_EARLY_ACCESS / 100:.2f}% + "
+                    f"${settings.PLATFORM_FEE_FIXED_EARLY_ACCESS / 100:.2f} "
+                    f"(sub {settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS_EARLY_ACCESS / 100:.2f}%)"
+                )
+
+            with tag.div():
+                with tag.label(classes="label"):
+                    with tag.span(classes="label-text"):
+                        text("Platform Fee (%)")
+                with tag.input(
+                    type="number",
+                    name="platform_fee_percent",
+                    step="0.01",
+                    min="0",
+                    max="50",
+                    value=f"{current_bps / 100:.2f}",
+                    classes="input input-bordered w-full",
+                    required=True,
+                ):
+                    pass
+
+            with tag.div():
+                with tag.label(classes="label"):
+                    with tag.span(classes="label-text"):
+                        text("Fixed Fee (USD)")
+                with tag.input(
+                    type="number",
+                    name="platform_fee_fixed",
+                    step="0.01",
+                    min="0",
+                    max="100",
+                    value=f"{current_fixed_cents / 100:.2f}",
+                    classes="input input-bordered w-full",
+                    required=True,
+                ):
+                    pass
+
+            with tag.div():
+                with tag.label(classes="label"):
+                    with tag.span(classes="label-text"):
+                        text("Subscription Fee (%)")
+                with tag.input(
+                    type="number",
+                    name="subscription_fee_percent",
+                    step="0.01",
+                    min="0",
+                    max="50",
+                    value=f"{current_sub_bps / 100:.2f}",
+                    classes="input input-bordered w-full",
+                    required=True,
+                ):
+                    pass
+
+            with tag.label(classes="label cursor-pointer justify-start gap-3"):
+                input_attrs: dict[str, Any] = {
+                    "type": "checkbox",
+                    "name": "processor_fees_applicable",
+                    "classes": "checkbox checkbox-sm",
+                }
+                if account.processor_fees_applicable:
+                    input_attrs["checked"] = True
+                with tag.input(**input_attrs):
+                    pass
+                with tag.span(classes="label-text"):
+                    text("Processor Fees Applicable (Stripe fees passed to seller)")
+
+        with tag.div(classes="modal-action"):
+            with tag.form(method="dialog"):
+                with button(ghost=True):
+                    text("Cancel")
+            with button(
+                variant="primary",
+                type="submit",
+                form="edit-fees-form",
+            ):
+                text("Save Fees")
 
     return None
 
