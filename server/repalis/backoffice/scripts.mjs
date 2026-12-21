@@ -121,3 +121,77 @@ document.addEventListener("click", (event) => {
 document.addEventListener("htmx:afterSwap", () => {
   applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || "repalis-dark");
 });
+
+const SIDEBAR_STORAGE_KEY = "repalis-backoffice-sidebar";
+const DESKTOP_MEDIA_QUERY = window.matchMedia("(min-width: 64rem)");
+
+const applySidebarState = (state) => {
+  const collapsed = state === "collapsed";
+  document.documentElement.setAttribute(
+    "data-sidebar",
+    collapsed ? "collapsed" : "expanded",
+  );
+  const sidebar = document.querySelector(".drawer-side");
+  if (sidebar) {
+    if (collapsed && DESKTOP_MEDIA_QUERY.matches) {
+      sidebar.setAttribute("aria-hidden", "true");
+    } else {
+      sidebar.removeAttribute("aria-hidden");
+    }
+  }
+};
+
+applySidebarState(localStorage.getItem(SIDEBAR_STORAGE_KEY) || "expanded");
+
+document.addEventListener("DOMContentLoaded", () => {
+  applySidebarState(localStorage.getItem(SIDEBAR_STORAGE_KEY) || "expanded");
+});
+
+const toggleSidebar = () => {
+  if (!DESKTOP_MEDIA_QUERY.matches) {
+    const toggle = document.getElementById("menu-toggle");
+    if (toggle) {
+      toggle.checked = !toggle.checked;
+    }
+    return;
+  }
+  const current = document.documentElement.getAttribute("data-sidebar");
+  const next = current === "collapsed" ? "expanded" : "collapsed";
+  localStorage.setItem(SIDEBAR_STORAGE_KEY, next);
+  applySidebarState(next);
+};
+
+document.addEventListener("keydown", (event) => {
+  if (
+    event.altKey ||
+    event.shiftKey ||
+    !(event.metaKey || event.ctrlKey) ||
+    event.key.toLowerCase() !== "b"
+  ) {
+    return;
+  }
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT")
+  ) {
+    return;
+  }
+  event.preventDefault();
+  toggleSidebar();
+});
+
+DESKTOP_MEDIA_QUERY.addEventListener("change", () => {
+  applySidebarState(localStorage.getItem(SIDEBAR_STORAGE_KEY) || "expanded");
+});
+
+document.addEventListener("htmx:afterSwap", () => {
+  applySidebarState(localStorage.getItem(SIDEBAR_STORAGE_KEY) || "expanded");
+});
+
+document.addEventListener("htmx:historyRestore", () => {
+  applySidebarState(localStorage.getItem(SIDEBAR_STORAGE_KEY) || "expanded");
+});
