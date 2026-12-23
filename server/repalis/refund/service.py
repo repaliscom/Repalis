@@ -16,7 +16,12 @@ from repalis.dispute.repository import DisputeRepository
 from repalis.enums import PaymentProcessor
 from repalis.event.service import event as event_service
 from repalis.event.system import OrderRefundedMetadata, SystemEvent, build_system_event
-from repalis.exceptions import RepalisError, RepalisRequestValidationError, ResourceNotFound
+from repalis.exceptions import (
+    RepalisError,
+    RepalisRequestValidationError,
+    ResourceNotFound,
+)
+from repalis.integrations.razorpay.service import razorpay as razorpay_service
 from repalis.integrations.stripe.service import stripe as stripe_service
 from repalis.integrations.stripe.utils import get_expandable_id
 from repalis.kit.db.postgres import AsyncSession
@@ -33,11 +38,17 @@ from repalis.models import (
 )
 from repalis.models.dispute import DisputeAlertProcessor
 from repalis.models.order import RefundAmountTooHigh
-from repalis.models.refund import Refund, RefundFailureReason, RefundReason, RefundStatus
+from repalis.models.refund import (
+    Refund,
+    RefundFailureReason,
+    RefundReason,
+    RefundStatus,
+)
 from repalis.models.webhook_endpoint import WebhookEventType
 from repalis.order.repository import OrderRepository
 from repalis.order.service import order as order_service
 from repalis.payment.repository import PaymentRepository
+from repalis.payment_gateway.service import payment_gateway as payment_gateway_service
 from repalis.tax.calculation import tax_calculation as tax_calculation_service
 from repalis.tax.calculation.base import AlreadyRevertedError
 from repalis.transaction.repository import PaymentTransactionRepository
@@ -328,6 +339,31 @@ class RefundService:
             else:
                 refund.apply_stripe(stripe_refund)
 
+        elif payment.processor == PaymentProcessor.razorpay:
+            rzp_creds = await payment_gateway_service.get_effective_credentials(
+                session, PaymentProcessor.razorpay
+            )
+            rzp_notes = {
+                "refund_id": str(refund.id),
+                "order_id": str(order.id),
+            }
+            rzp_refund = await razorpay_service.create_refund(
+                payment.processor_id,
+                amount=refund.total_amount,
+                notes=rzp_notes,
+                credentials=rzp_creds,
+            )
+            rzp_status = str(rzp_refund.get("status", "pending")).lower()
+            refund.status = (
+                RefundStatus.succeeded
+                if rzp_status == "processed"
+                else RefundStatus.failed
+                if rzp_status == "failed"
+                else RefundStatus.pending
+            )
+            refund.processor_id = str(rzp_refund["id"])
+            refund.processor_reason = reason.value
+
         else:
             raise NotImplementedError()
 
@@ -445,6 +481,42 @@ class RefundService:
                     refunded_tax_amount=-refund.tax_amount,
                 )
 
+        return refund
+
+    async def upsert_from_razorpay(
+        self, session: AsyncSession, razorpay_refund: dict[str, Any]
+    ) -> Refund:
+        repository = RefundRepository.from_session(session)
+        order_repository = OrderRepository.from_session(session)
+        rzp_refund_id = str(razorpay_refund["id"])
+        refund = await repository.get_by_processor_id(
+            rzp_refund_id,
+            options=repository.get_eager_options(
+                order_options=order_repository.get_eager_options()
+            ),
+        )
+        if refund is None:
+            notes = razorpay_refund.get("notes") or {}
+            if isinstance(notes, dict) and notes.get("refund_id"):
+                raise RefundPendingCreation(uuid.UUID(str(notes["refund_id"])))
+            raise ResourceNotFound(f"Razorpay refund {rzp_refund_id} not found")
+
+        had_succeeded = refund.succeeded
+        rzp_status = str(razorpay_refund.get("status", "pending")).lower()
+        new_status = (
+            RefundStatus.succeeded
+            if rzp_status == "processed"
+            else RefundStatus.failed
+            if rzp_status == "failed"
+            else RefundStatus.pending
+        )
+        refund = await repository.update(
+            refund,
+            update_dict={"status": new_status, "processor_id": rzp_refund_id},
+        )
+        await self._on_updated(session, refund)
+        if refund.succeeded and not had_succeeded:
+            await self._on_succeeded(session, refund)
         return refund
 
     async def create_from_dispute(

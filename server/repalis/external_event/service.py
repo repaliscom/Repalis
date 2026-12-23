@@ -6,7 +6,11 @@ from typing import Any, cast
 from repalis.exceptions import RepalisError
 from repalis.kit.utils import utc_now
 from repalis.models import ExternalEvent
-from repalis.models.external_event import ExternalEventSource, StripeEvent
+from repalis.models.external_event import (
+    ExternalEventSource,
+    RazorpayEvent,
+    StripeEvent,
+)
 from repalis.postgres import AsyncSession
 from repalis.worker import enqueue_job
 
@@ -81,6 +85,15 @@ class ExternalEventService:
     ) -> AsyncIterator[StripeEvent]:
         async with self.handle(session, ExternalEventSource.stripe, event_id) as event:
             yield cast(StripeEvent, event)
+
+    @contextlib.asynccontextmanager
+    async def handle_razorpay(
+        self, session: AsyncSession, event_id: uuid.UUID
+    ) -> AsyncIterator[RazorpayEvent]:
+        async with self.handle(
+            session, ExternalEventSource.razorpay, event_id
+        ) as event:
+            yield cast(RazorpayEvent, event)
 
 
 external_event = ExternalEventService()

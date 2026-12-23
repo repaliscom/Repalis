@@ -19,6 +19,7 @@ from repalis.feedback import tasks as feedback
 from repalis.file import tasks as file
 from repalis.integrations.chargeback_stop import tasks as chargeback_stop
 from repalis.integrations.payment_retry_alert import tasks as payment_retry_alert
+from repalis.integrations.razorpay import tasks as razorpay
 from repalis.integrations.repalis import tasks as repalis_self
 from repalis.integrations.resend import tasks as resend
 from repalis.integrations.stripe import tasks as stripe

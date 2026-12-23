@@ -40,6 +40,7 @@ from repalis.integrations.payment_retry_alert.endpoints import (
     router as payment_retry_alert_router,
 )
 from repalis.integrations.plain.endpoints import router as plain_router
+from repalis.integrations.razorpay.endpoints import router as razorpay_router
 from repalis.integrations.repalis.endpoints import router as repalis_self_router
 from repalis.integrations.resend.endpoints import router as resend_router
 from repalis.integrations.slack.endpoints import router as slack_router
@@ -112,6 +113,8 @@ router.include_router(oauth2_router)
 router.include_router(meter_router)
 # /integrations/stripe
 router.include_router(stripe_router)
+# /integrations/razorpay
+router.include_router(razorpay_router)
 # /benefits
 router.include_router(benefits_router)
 # /notifications

@@ -1,6 +1,7 @@
 import itertools
 import math
 
+import stripe as stripe_lib
 import structlog
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
@@ -13,7 +14,7 @@ from repalis.kit.math import repalis_round
 from repalis.logging import Logger
 from repalis.models import Customer, Order, Refund, Transaction
 from repalis.models.refund import RefundStatus
-from repalis.models.transaction import TransactionType
+from repalis.models.transaction import Processor, TransactionType
 from repalis.order.repository import OrderRepository
 from repalis.postgres import AsyncSession
 from repalis.transaction.repository import (
@@ -66,6 +67,7 @@ class RefundTransactionService(BaseTransactionService):
         if await repository.get_by_refund_id(refund.id) is not None:
             raise RefundTransactionAlreadyExistsError(refund)
 
+        balance_transaction: stripe_lib.BalanceTransaction | None = None
         if refund.processor == PaymentProcessor.stripe:
             assert refund.processor_balance_transaction_id is not None
             balance_transaction = await stripe_service.get_balance_transaction(
@@ -75,6 +77,11 @@ class RefundTransactionService(BaseTransactionService):
             settlement_currency = balance_transaction.currency
             exchange_rate = -settlement_amount / (refund.amount + refund.tax_amount)
             settlement_tax_amount = -repalis_round(refund.tax_amount * exchange_rate)
+        elif refund.processor == PaymentProcessor.razorpay:
+            settlement_amount = -(refund.amount + refund.tax_amount)
+            settlement_currency = refund.currency
+            exchange_rate = 1.0
+            settlement_tax_amount = -refund.tax_amount
         else:
             raise NotImplementedError()
 
@@ -99,7 +106,7 @@ class RefundTransactionService(BaseTransactionService):
 
         refund_transaction = Transaction(
             type=TransactionType.refund,
-            processor=refund.processor,
+            processor=Processor(refund.processor.value),
             currency=settlement_currency,
             amount=settlement_amount - settlement_tax_amount,
             account_currency=settlement_currency,

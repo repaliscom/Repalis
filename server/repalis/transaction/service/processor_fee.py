@@ -121,13 +121,16 @@ class ProcessorFeeTransactionService(BaseTransactionService):
         *,
         refund: Refund,
         refund_transaction: Transaction,
-        balance_transaction: stripe_lib.BalanceTransaction,
+        balance_transaction: stripe_lib.BalanceTransaction | None = None,
     ) -> list[Transaction]:
         fee_transactions: list[Transaction] = []
 
         is_stripe_refund = refund.processor == PaymentProcessor.stripe
         is_stripe_refund_trx = refund_transaction.processor == Processor.stripe
-        if not (is_stripe_refund and is_stripe_refund_trx):
+        if (
+            not (is_stripe_refund and is_stripe_refund_trx)
+            or balance_transaction is None
+        ):
             return fee_transactions
 
         refund_fee_transaction = Transaction(

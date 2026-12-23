@@ -1,3 +1,4 @@
+from typing import Any
 from uuid import UUID
 
 import stripe as stripe_lib
@@ -9,8 +10,8 @@ from repalis.integrations.stripe.service import stripe as stripe_service
 from repalis.integrations.stripe.utils import get_expandable_id
 from repalis.kit.math import repalis_round
 from repalis.logging import Logger
-from repalis.models import Transaction
-from repalis.models.transaction import Processor, TransactionType
+from repalis.models import Checkout, Order, Payment, Transaction
+from repalis.models.transaction import Processor, ProcessorFeeType, TransactionType
 from repalis.postgres import AsyncSession
 from repalis.worker import enqueue_job
 
@@ -121,6 +122,90 @@ class PaymentTransactionService(BaseTransactionService):
 
         # Enqueue fees creation
         enqueue_job("processor_fee.create_payment_fees", transaction.id)
+
+        return transaction
+
+    async def create_razorpay_payment(
+        self,
+        session: AsyncSession,
+        *,
+        payment_data: dict[str, Any],
+        payment: Payment | None = None,
+        checkout: Checkout | None = None,
+        order: Order | None = None,
+    ) -> Transaction:
+        charge_id = str(payment_data["id"])
+        existing_transaction = await self.get_by_charge_id(session, charge_id)
+        if existing_transaction is not None:
+            return existing_transaction
+
+        notes = payment_data.get("notes") or {}
+        tax_amount = 0
+        tax_country: str | None = None
+        tax_state: str | None = None
+        if isinstance(notes, dict) and notes.get("tax_amount") is not None:
+            tax_amount = int(notes["tax_amount"])
+            tax_country = (
+                str(notes["tax_country"])
+                if notes.get("tax_country") is not None
+                else None
+            )
+            tax_state = (
+                str(notes["tax_state"]) if notes.get("tax_state") is not None else None
+            )
+        elif checkout is not None:
+            tax_amount = checkout.tax_amount or 0
+            if checkout.customer_billing_address is not None:
+                tax_country = checkout.customer_billing_address.country
+                tax_state = checkout.customer_billing_address.get_unprefixed_state()
+
+        total_amount = int(payment_data.get("amount", 0))
+        currency = str(payment_data.get("currency", "inr")).lower()
+        net_amount = max(0, total_amount - tax_amount)
+
+        transaction = Transaction(
+            type=TransactionType.payment,
+            processor=Processor.razorpay,
+            currency=currency,
+            amount=net_amount,
+            account_currency=currency,
+            account_amount=net_amount,
+            tax_amount=tax_amount,
+            tax_country=tax_country,
+            tax_state=tax_state if tax_country in {"US", "CA"} else None,
+            presentment_currency=currency,
+            presentment_amount=net_amount,
+            presentment_tax_amount=tax_amount,
+            exchange_rate=1.0,
+            charge_id=charge_id,
+            order=order,
+            payment_customer=order.customer if order is not None else None,
+            pledge=None,
+        )
+        session.add(transaction)
+        try:
+            await session.flush()
+        except IntegrityError:
+            existing_transaction = await self.get_by_charge_id(session, charge_id)
+            if existing_transaction is not None:
+                return existing_transaction
+            raise
+
+        processor_fee = int(payment_data.get("fee") or 0)
+        if processor_fee > 0:
+            fee_tx = Transaction(
+                type=TransactionType.processor_fee,
+                processor=Processor.razorpay,
+                processor_fee_type=ProcessorFeeType.payment,
+                currency=currency,
+                amount=-processor_fee,
+                account_currency=currency,
+                account_amount=-processor_fee,
+                tax_amount=0,
+                incurred_by_transaction=transaction,
+            )
+            session.add(fee_tx)
+            await session.flush()
 
         return transaction
 

@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Sequence
+from typing import Any
 
 import stripe as stripe_lib
 from sqlalchemy import func, or_
@@ -209,6 +210,65 @@ class PaymentService:
         payment.trigger = trigger
         payment.checkout = checkout
         payment.order = order
+        payment.organization = organization
+
+        return await repository.update(payment)
+
+    async def upsert_from_razorpay_payment(
+        self,
+        session: AsyncSession,
+        payment_data: dict[str, Any],
+        organization: Organization,
+        checkout: Checkout | None,
+        order: Order | None,
+        *,
+        trigger: PaymentTrigger | None = None,
+        status: PaymentStatus | None = None,
+    ) -> Payment:
+        repository = PaymentRepository.from_session(session)
+        processor_id = str(payment_data["id"])
+
+        payment = await repository.get_by_processor_id(
+            PaymentProcessor.razorpay, processor_id
+        )
+        if payment is None:
+            payment = Payment(
+                id=generate_uuid(),
+                processor=PaymentProcessor.razorpay,
+                processor_id=processor_id,
+            )
+
+        raw_status = str(payment_data.get("status", "pending")).lower()
+        if status is not None:
+            payment.status = status
+        elif raw_status in {"captured", "authorized"}:
+            payment.status = PaymentStatus.succeeded
+        elif raw_status == "failed":
+            payment.status = PaymentStatus.failed
+        else:
+            payment.status = PaymentStatus.pending
+
+        payment.amount = int(payment_data.get("amount", 0))
+        payment.currency = str(payment_data.get("currency", "inr")).lower()
+        method = str(payment_data.get("method", "razorpay"))
+        payment.method = method
+        payment.method_metadata = {
+            k: payment_data[k]
+            for k in ("vpa", "bank", "wallet", "card_id")
+            if payment_data.get(k) is not None
+        }
+        payment.customer_email = (
+            str(payment_data["email"]) if payment_data.get("email") else None
+        )
+        if payment_data.get("error_code"):
+            payment.decline_reason = str(payment_data["error_code"])
+        if payment_data.get("error_description"):
+            payment.decline_message = str(payment_data["error_description"])
+
+        payment.trigger = trigger
+        payment.checkout = checkout
+        payment.order = order
+        payment.wallet = None
         payment.organization = organization
 
         return await repository.update(payment)

@@ -46,7 +46,11 @@ from repalis.event.system import (
     build_system_event,
 )
 from repalis.eventstream.service import publish as eventstream_publish
-from repalis.exceptions import RepalisError, RepalisRequestValidationError, ValidationError
+from repalis.exceptions import (
+    RepalisError,
+    RepalisRequestValidationError,
+    ValidationError,
+)
 from repalis.file.s3 import S3_SERVICES
 from repalis.integrations.stripe.service import (
     STRIPE_METADATA_PAYMENT_TRIGGER,
@@ -2130,7 +2134,7 @@ class OrderService:
             log.warning(
                 "Invalid payment processor", payment_processor=payment_processor
             )
-            raise OrderNotEligibleForRetry(payment_processor)
+            raise OrderNotEligibleForRetry(order)
 
         if confirmation_token_id is None and payment_method_id is None:
             raise PaymentRetryValidationError(
