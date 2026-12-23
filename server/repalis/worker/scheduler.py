@@ -58,22 +58,24 @@ def _is_scheduler_healthy() -> bool:
     return (time.monotonic() - _last_heartbeat) < HEARTBEAT_STALENESS_SECONDS
 
 
-def start() -> None:
+def start(*, with_health_server: bool = False) -> None:
     health_engine = create_sync_engine("scheduler")
 
-    def check_health() -> bool:
-        try:
-            with health_engine.connect() as connection:
-                connection.execute(text("SELECT 1"))
-        except SQLAlchemyError as e:
-            raise HTTPException(
-                status_code=503, detail="Database is not available"
-            ) from e
-        return _is_scheduler_healthy()
+    if with_health_server:
 
-    set_heartbeat_checker(check_health)
-    health_thread = threading.Thread(target=_run_exposition_server, daemon=True)
-    health_thread.start()
+        def check_health() -> bool:
+            try:
+                with health_engine.connect() as connection:
+                    connection.execute(text("SELECT 1"))
+            except SQLAlchemyError as e:
+                raise HTTPException(
+                    status_code=503, detail="Database is not available"
+                ) from e
+            return _is_scheduler_healthy()
+
+        set_heartbeat_checker(check_health)
+        health_thread = threading.Thread(target=_run_exposition_server, daemon=True)
+        health_thread.start()
 
     scheduler = LogfireBlockingScheduler()
 
@@ -96,4 +98,4 @@ __all__ = ["start", "tasks"]
 
 
 if __name__ == "__main__":
-    start()
+    start(with_health_server=True)

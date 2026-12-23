@@ -61,6 +61,7 @@ done
 if [[ -d "${DATA_PROJECT_DIR}" ]]; then
     # Copy to writable dir (tb writes .tinyb file)
     WORK_DIR="/tmp/tinybird-deploy"
+    rm -rf "${WORK_DIR}"
     cp -r "${DATA_PROJECT_DIR}" "${WORK_DIR}"
     cd "${WORK_DIR}"
 

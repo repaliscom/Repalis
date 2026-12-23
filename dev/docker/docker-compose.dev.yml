@@ -69,7 +69,7 @@ x-common-backend-env: &common-backend-env
   # env_file (server/.env) and NOT set here. Setting them here with ${VAR:-default}
   # would read from the HOST shell, not from env_file.
   # Prometheus (optional)
-  REPALIS_PROMETHEUS_REMOTE_WRITE_URL: ${REPALIS_PROMETHEUS_REMOTE_WRITE_URL:-}
+  REPALIS_GRAFANA_CLOUD_PROMETHEUS_WRITE_URL: ${REPALIS_PROMETHEUS_REMOTE_WRITE_URL:-}
 
 x-api-volumes: &api-volumes
   - ../../server:/app/server:cached
