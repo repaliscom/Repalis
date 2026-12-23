@@ -75,7 +75,7 @@ const FormattedInterval: React.FC<FormattedIntervalProps> = ({
     return `${startFormatted} ${separator} ${endFormatted}`
   }, [startDatetime, endDatetime, locale, hideCurrentYear])
 
-  return <>{formatted}</>
+  return <span suppressHydrationWarning>{formatted}</span>
 }
 
 export default FormattedInterval

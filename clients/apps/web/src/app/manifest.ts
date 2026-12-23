@@ -10,12 +10,12 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       {
         src: '/assets/brand/app-icon.png',
-        sizes: '512x512',
+        sizes: '466x466',
         type: 'image/png',
       },
       {
         src: '/favicon.png',
-        sizes: '192x192',
+        sizes: '128x128',
         type: 'image/png',
       },
     ],

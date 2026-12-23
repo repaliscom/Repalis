@@ -74,20 +74,6 @@ export default async function MainLayout({
 
   return (
     <RepalisThemeProvider>
-      <link
-        rel="preload"
-        href="/fonts/PPNeueMontreal-VariableUpright.woff2"
-        as="font"
-        type="font/woff2"
-        crossOrigin=""
-      />
-      <link
-        rel="preload"
-        href="/fonts/GeistMono-Variable.woff2"
-        as="font"
-        type="font/woff2"
-        crossOrigin=""
-      />
       <div className="dark:bg-repalis-950 h-full bg-white dark:text-white">
         {children}
         <CookieConsent countryCode={countryCode} />
