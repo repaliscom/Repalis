@@ -37,6 +37,7 @@ class Processor(StrEnum):
     """
 
     stripe = "stripe"
+    razorpay = "razorpay"
     manual = "manual"
 
 

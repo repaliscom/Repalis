@@ -15,6 +15,7 @@ class Platforms(StrEnum):
 
 class PaymentProcessor(StrEnum):
     stripe = "stripe"
+    razorpay = "razorpay"
 
 
 class TaxProcessor(StrEnum):

@@ -21,6 +21,7 @@ from repalis.kit.extensions.sqlalchemy.types import StringEnum
 
 class ExternalEventSource(StrEnum):
     stripe = "stripe"
+    razorpay = "razorpay"
     chargeback_stop = "chargeback_stop"
     payment_retry_alert = "payment_retry_alert"
     repalis = "repalis"
@@ -98,5 +99,16 @@ class RepalisSelfEvent(ExternalEvent):
 
     __mapper_args__ = {
         "polymorphic_identity": ExternalEventSource.repalis,
+        "polymorphic_load": "inline",
+    }
+
+
+class RazorpayEvent(ExternalEvent):
+    source: Mapped[Literal[ExternalEventSource.razorpay]] = mapped_column(  # pyright: ignore
+        use_existing_column=True, default=ExternalEventSource.razorpay
+    )
+
+    __mapper_args__ = {
+        "polymorphic_identity": ExternalEventSource.razorpay,
         "polymorphic_load": "inline",
     }

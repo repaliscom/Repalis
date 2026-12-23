@@ -367,6 +367,11 @@ class Settings(BaseSettings):
     # the merchant so they can address the transfer to us.
     MERCHANT_MIGRATION_DESTINATION_STRIPE_ACCOUNT_ID: str = ""
 
+    # Razorpay
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: str = ""
+    RAZORPAY_WEBHOOK_SECRET: str = ""
+
     # Numeral
     NUMERAL_API_KEY: str | None = None
 

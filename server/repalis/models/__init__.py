@@ -97,6 +97,7 @@ from .organization_risk_signal import OrganizationRiskSignal
 from .organization_sso_connection import OrganizationSSOConnection
 from .passkey import Passkey
 from .payment import Payment
+from .payment_gateway import PaymentGateway
 from .payment_method import PaymentMethod
 from .payout import Payout
 from .payout_account import PayoutAccount
@@ -249,6 +250,7 @@ __all__ = [
     "OrganizationSSOConnection",
     "Passkey",
     "Payment",
+    "PaymentGateway",
     "PaymentMethod",
     "Payout",
     "PayoutAccount",
