@@ -195,7 +195,10 @@ services:
   docs:
     image: node:24-slim
     working_dir: /app/docs
-    command: npx -y mintlify dev --host --no-open --port 3333
+    command:
+      - sh
+      - -c
+      - find /root /tmp -maxdepth 4 -type d -name preview-locks -exec rm -rf {} + 2>/dev/null || true; exec npx -y mintlify dev --host --no-open --port 3333
     volumes:
       - ../../docs:/app/docs:cached
     ports:
