@@ -73,15 +73,18 @@ export const ProductPricingSection = ({
 
   const activeCurrencies = useMemo(() => {
     const currencies = getActiveCurrencies(prices as ProductFormType['prices'])
+    if (currencies.length === 0) {
+      return [defaultCurrency]
+    }
     if (!currencies.includes(defaultCurrency)) {
-      return [defaultCurrency, ...currencies]
+      return currencies
     }
     return [defaultCurrency, ...currencies.filter((c) => c !== defaultCurrency)]
   }, [prices, defaultCurrency])
 
   const validatedSelectedCurrency = activeCurrencies.includes(selectedCurrency)
     ? selectedCurrency
-    : defaultCurrency
+    : (activeCurrencies[0] ?? defaultCurrency)
 
   useAutoSwitchToErroredPriceTab(setSelectedCurrency)
 
@@ -253,11 +256,14 @@ export const ProductPricingSection = ({
     (newCurrency: string) => {
       const currentPrices = getValues('prices')
       if (!currentPrices) return
-      const defaultCurrencyPrices = currentPrices.filter(
-        (p) => hasPriceCurrency(p) && p.price_currency === defaultCurrency,
+      const sourceCurrency = activeCurrencies.includes(defaultCurrency)
+        ? defaultCurrency
+        : activeCurrencies[0]
+      const sourceCurrencyPrices = currentPrices.filter(
+        (p) => hasPriceCurrency(p) && p.price_currency === sourceCurrency,
       )
 
-      defaultCurrencyPrices.forEach((price) => {
+      sourceCurrencyPrices.forEach((price) => {
         if (!('amount_type' in price)) return
 
         let newPrice: ProductPriceCreate
@@ -348,12 +354,12 @@ export const ProductPricingSection = ({
 
       setSelectedCurrency(newCurrency)
     },
-    [getValues, defaultCurrency, append],
+    [getValues, defaultCurrency, activeCurrencies, append],
   )
 
   const handleRemoveCurrency = useCallback(
     (currencyToRemove: string) => {
-      if (currencyToRemove === defaultCurrency) return
+      if (activeCurrencies.length <= 1) return
 
       const currentPrices = getValues('prices')
       if (!currentPrices) return
@@ -365,9 +371,10 @@ export const ProductPricingSection = ({
         .reverse()
 
       indicesToRemove.forEach((i) => remove(i))
-      setSelectedCurrency(defaultCurrency)
+      const remaining = activeCurrencies.filter((c) => c !== currencyToRemove)
+      setSelectedCurrency(remaining[0] ?? defaultCurrency)
     },
-    [getValues, defaultCurrency, remove],
+    [getValues, defaultCurrency, activeCurrencies, remove],
   )
 
   const handleAddMeteredPrice = useCallback(() => {

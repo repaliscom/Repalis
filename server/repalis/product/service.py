@@ -923,21 +923,6 @@ class ProductService:
             )
         )
 
-        # Config checks prices against the currency it publishes, which a draft
-        # doesn't make the organization's yet.
-        if (
-            not declarative_config
-            and organization.default_presentment_currency not in prices_per_currency
-        ):
-            errors.append(
-                {
-                    "type": "value_error",
-                    "loc": error_prefix,
-                    "msg": "The organization's default presentment currency must be present in the prices.",
-                    "input": prices_schema,
-                }
-            )
-
         return prices, existing_prices, added_prices, errors
 
     def build_price(

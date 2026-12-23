@@ -116,14 +116,19 @@ const ProductPriceLabel: React.FC<ProductPriceLabelProps> = ({
   currency,
   verbose,
 }: ProductPriceLabelProps) => {
+  const effectiveCurrency = product.prices.some(
+    (price) => price.price_currency === currency,
+  )
+    ? currency
+    : (product.prices[0]?.price_currency ?? currency)
   const staticPrice = product.prices.find(
     ({ amount_type, price_currency }) =>
-      price_currency === currency &&
+      price_currency === effectiveCurrency &&
       ['fixed', 'custom', 'seat_based', 'unit_based'].includes(amount_type),
   )
   const meteredPrices = product.prices.filter(
     (price): price is MeteredPrice =>
-      price.price_currency === currency && isMeteredPrice(price),
+      price.price_currency === effectiveCurrency && isMeteredPrice(price),
   )
 
   const staticLabel = staticPrice

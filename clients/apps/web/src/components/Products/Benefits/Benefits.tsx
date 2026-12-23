@@ -114,7 +114,9 @@ export const Benefits = ({
                     key={type}
                     onClick={() => {
                       setCreateBenefitType(type as CreatableBenefit)
-                      setCreateModalOpen(true)
+                      // Let Radix DropdownMenu finish closing and releasing focus
+                      // before InlineModal mounts its FocusLock.
+                      requestAnimationFrame(() => setCreateModalOpen(true))
                     }}
                     className="flex items-center gap-2"
                   >

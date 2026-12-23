@@ -44,7 +44,7 @@ export const CurrencyTabs: React.FC<CurrencyTabsProps> = ({
                 className="flex h-8 items-center gap-2"
               >
                 <span>{currency.toUpperCase()}</span>
-                {currency !== defaultCurrency &&
+                {activeCurrencies.length > 1 &&
                   selectedCurrency === currency && (
                     <span
                       role="button"

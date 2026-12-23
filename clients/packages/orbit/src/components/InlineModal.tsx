@@ -19,13 +19,24 @@ export interface InlineModalProps {
   className?: string
 }
 
-// Let focus escape into iframes rendered outside the modal (e.g. Stripe's 3D
-// Secure challenge, which Stripe injects at the document root). Without this the
-// focus lock yanks focus back into the modal, making the challenge's inputs
-// uninteractable. Returning false tells the lock to ignore the element; every
-// other element stays trapped as usual.
-const allowFocusInIframes = (activeElement: HTMLElement) =>
-  activeElement.tagName !== 'IFRAME'
+// Let focus escape into iframes (e.g. Stripe's 3D Secure challenge) and Radix
+// portals/overlays rendered at the document root (Select, DropdownMenu,
+// Popover, Dialog). Without this, FocusLock yanks focus back into the modal
+// while the external overlay's FocusScope keeps focus in its portal, causing
+// focus-fighting warnings and uninteractable controls.
+const allowExternalFocus = (activeElement: HTMLElement) => {
+  if (activeElement.tagName === 'IFRAME') {
+    return false
+  }
+  if (
+    activeElement.closest(
+      '[data-radix-popper-content-wrapper], [data-radix-portal], [role="listbox"], [role="menu"]',
+    )
+  ) {
+    return false
+  }
+  return true
+}
 
 export const InlineModal: FunctionComponent<InlineModalProps> = ({
   isShown,
@@ -56,7 +67,7 @@ export const InlineModal: FunctionComponent<InlineModalProps> = ({
   }, [isShown])
 
   const modal = (
-    <FocusLock whiteList={allowFocusInIframes}>
+    <FocusLock whiteList={allowExternalFocus} returnFocus>
       <div
         ref={ref}
         className="fixed inset-0 z-50 overflow-hidden focus-within:outline-none"

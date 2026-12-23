@@ -1090,24 +1090,25 @@ class TestCreate:
         user_organization: UserOrganization,
         meter: Meter,
     ) -> None:
-        """Test that the default presentment currency is included in the product prices"""
-        with pytest.raises(RepalisRequestValidationError):
-            await product_service.create(
-                session,
-                ProductCreateRecurring(
-                    name="Product",
-                    recurring_interval=SubscriptionRecurringInterval.month,
-                    prices=[
-                        ProductPriceFixedCreate(
-                            amount_type=ProductPriceAmountType.fixed,
-                            price_amount=900,
-                            price_currency=PresentmentCurrency.eur,
-                        ),
-                    ],
-                    organization_id=organization.id,
-                ),
-                auth_subject,
-            )
+        """Test that a product can use a non-default presentment currency as its sole price"""
+        product = await product_service.create(
+            session,
+            ProductCreateRecurring(
+                name="Product",
+                recurring_interval=SubscriptionRecurringInterval.month,
+                prices=[
+                    ProductPriceFixedCreate(
+                        amount_type=ProductPriceAmountType.fixed,
+                        price_amount=900,
+                        price_currency=PresentmentCurrency.eur,
+                    ),
+                ],
+                organization_id=organization.id,
+            ),
+            auth_subject,
+        )
+        assert len(product.prices) == 1
+        assert product.prices[0].price_currency == PresentmentCurrency.eur
 
     @pytest.mark.auth
     async def test_valid_multi_currency_product(
