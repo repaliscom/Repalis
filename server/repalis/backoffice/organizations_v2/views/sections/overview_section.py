@@ -944,20 +944,18 @@ class OverviewSection(ChecklistMixin):
             )
         )
 
-        # Two-column: AI review (primary, wider) + supporting evidence stacked
-        with tag.div(classes="flex flex-col lg:flex-row gap-6"):
-            # Left: AI Organization Review (~60%)
-            with tag.div(classes="lg:w-3/5 min-w-0"):
-                with self.organization_review_card(request):
-                    pass
+        with tag.div(classes="flex flex-col gap-5"):
+            with self.organization_review_card(request):
+                pass
 
-            # Right: supporting evidence stacked (~40%)
-            with tag.div(classes="lg:w-2/5 space-y-6"):
-                lazy_card(title="Payment Metrics", url=payment_metrics_url)
-                lazy_card(title="Setup & Checklist", url=setup_checklist_url)
+            with tag.div(classes="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start"):
+                with tag.div(classes="space-y-5 min-w-0"):
+                    lazy_card(title="Payment Metrics", url=payment_metrics_url)
 
-                with self.organization_profile_card(request):
-                    pass
+                with tag.div(classes="space-y-5 min-w-0"):
+                    lazy_card(title="Setup & Checklist", url=setup_checklist_url)
+                    with self.organization_profile_card(request):
+                        pass
 
             yield
 

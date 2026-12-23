@@ -30,8 +30,14 @@ def _render_tab_indicator(tab: Tab) -> None:
         ):
             pass
     elif tab.count is not None:
-        with tag.span(classes=f"badge badge-{variant} ml-2"):
-            text(str(tab.count))
+        if tab.count == 0:
+            with tag.span(
+                classes="badge badge-ghost badge-sm text-base-content/40 ml-2 font-normal"
+            ):
+                text("0")
+        else:
+            with tag.span(classes=f"badge badge-{variant} badge-sm ml-2"):
+                text(str(tab.count))
     elif tab.loading:
         with tag.span(classes=f"badge badge-{variant} ml-2", role="status"):
             with tag.span(classes="loading loading-spinner loading-xs"):

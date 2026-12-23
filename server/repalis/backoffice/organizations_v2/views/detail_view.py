@@ -227,7 +227,7 @@ class OrganizationDetailView:
         with tag.aside(classes="w-full lg:w-80 lg:pl-4"):
             # Metadata card
             with card(bordered=True, classes="mb-4"):
-                with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
+                with tag.h3(classes="text-sm font-medium mb-3"):
                     text("Metadata")
 
                 with tag.dl(classes="space-y-3 text-sm"):
@@ -278,7 +278,8 @@ class OrganizationDetailView:
                             text("Organization ID")
                         with tag.dd(classes="flex items-center gap-2"):
                             with tag.code(
-                                classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1 break-all"
+                                classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1 min-w-0 truncate",
+                                title=str(self.org.id),
                             ):
                                 text(str(self.org.id))
                             with clipboard_button(str(self.org.id)):
@@ -327,9 +328,7 @@ class OrganizationDetailView:
             # Impersonate
             if self.impersonate_user:
                 with card(bordered=True, classes="mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
+                    with tag.h3(classes="text-sm font-medium mb-3"):
                         text("Impersonate")
                     with tag.div(classes="text-sm text-base-content/60 mb-3"):
                         text(self.impersonate_user.email)
@@ -360,9 +359,7 @@ class OrganizationDetailView:
             # Internal Notes
             if self.org.internal_notes:
                 with card(bordered=True, classes="border-l-4 border-l-base-400 mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
+                    with tag.h3(classes="text-sm font-medium mb-3"):
                         text("Internal Note")
                     with tag.div(
                         classes="text-sm whitespace-pre-wrap text-base-content/90 leading-relaxed"
@@ -384,9 +381,7 @@ class OrganizationDetailView:
                             text("Edit Note")
             else:
                 with card(bordered=True, classes="mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
+                    with tag.h3(classes="text-sm font-medium mb-3"):
                         text("Internal Note")
                     with tag.div(classes="text-sm text-base-content/60 mb-3"):
                         text("No internal notes")
@@ -405,7 +400,7 @@ class OrganizationDetailView:
 
             # Actions card
             with card(bordered=True, classes="mb-4"):
-                with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
+                with tag.h3(classes="text-sm font-medium mb-3"):
                     text("Actions")
 
                 with tag.div(classes="space-y-2"):

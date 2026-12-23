@@ -59,10 +59,10 @@ def metric_card(
         "neutral": "text-base-content/50",
     }
 
-    padding_class = "p-4" if compact else "p-5"
+    padding_class = "p-4" if compact else "p-6"
 
     with tag.div(
-        classes=f"card rounded-2xl border border-base-200 bg-base-100 {padding_class}",
+        classes=f"card rounded-2xl border border-base-200/70 bg-base-100 {padding_class}",
         **kwargs,
     ):
         with tag.div(classes="flex flex-col gap-2"):

@@ -487,9 +487,12 @@ class OrganizationListView:
     ) -> Generator[None]:
         """Render the complete list view."""
 
-        with tag.div(classes="flex items-center justify-between mb-8"):
-            with tag.h1(classes="text-3xl font-bold"):
-                text("Organizations")
+        with tag.div(classes="flex items-center justify-between mb-6"):
+            with tag.div(classes="flex flex-col gap-1"):
+                with tag.h1(classes="text-2xl font-medium tracking-tight"):
+                    text("Organizations")
+                with tag.p(classes="text-sm text-base-content/50"):
+                    text("Review, manage, and monitor seller accounts.")
 
         self.render_status_tabs(
             request,
@@ -561,14 +564,26 @@ class OrganizationListView:
                                 pass
                         text("Filters")
 
-                    # Clear all button
-                    with tag.button(
-                        type="button",
-                        id="clear-filters-btn",
-                        classes="btn btn-ghost",
-                        _="on click set value of <input.filter-input/> to '' then set value of <select.filter-select/> to '' then trigger submit on #filter-form",
-                    ):
-                        text("Clear")
+                    has_active_filters = any(
+                        [
+                            selected_q,
+                            selected_country,
+                            selected_risk_level,
+                            selected_days_in_status,
+                            selected_has_appeal,
+                            selected_flagged_names,
+                            selected_first_reviews,
+                            selected_deleted != "exclude",
+                        ]
+                    )
+                    if has_active_filters:
+                        with tag.button(
+                            type="button",
+                            id="clear-filters-btn",
+                            classes="btn btn-ghost",
+                            _="on click set value of <input.filter-input/> to '' then set value of <select.filter-select/> to '' then trigger submit on #filter-form",
+                        ):
+                            text("Clear")
 
                 # Advanced filters (hidden by default)
                 with tag.div(
@@ -811,7 +826,7 @@ class OrganizationListView:
                     ):
                         pass
             else:
-                with tag.table(classes="table table-zebra w-full"):
+                with tag.table(classes="table w-full"):
                     with tag.thead():
                         with tag.tr():
                             with self.sortable_header(

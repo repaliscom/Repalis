@@ -126,9 +126,9 @@ def card(
     card_classes = ["card", "bg-base-100", "rounded-2xl"]
 
     if bordered:
-        card_classes.append("border border-base-200")
+        card_classes.append("border border-base-200/70")
 
-    padding_class = "p-5" if not compact else "p-3.5"
+    padding_class = "p-6" if not compact else "p-4"
     card_classes.append(padding_class)
 
     # Merge additional classes from kwargs if provided
@@ -150,7 +150,7 @@ def lazy_card(*, title: str, url: str) -> None:
         _="on htmx:responseError add .hidden to .lazy-card-loading in me "
         "then remove .hidden from .lazy-card-error in me",
     ):
-        with tag.h2(classes="text-lg font-bold mb-4"):
+        with tag.h2(classes="text-sm font-medium mb-4"):
             text(title)
         with tag.div(
             classes="lazy-card-loading flex items-center gap-2 text-base-content/60",

@@ -143,39 +143,39 @@ def layout(
                     pass
 
                 with tag.div(
-                    classes="repalis-sidebar min-h-full lg:h-screen lg:sticky lg:top-0 w-60 px-3 py-3 flex flex-col justify-between gap-2 overflow-y-auto",
+                    classes="repalis-sidebar h-screen sticky top-0 w-60 px-3 py-3 flex flex-col gap-2 overflow-hidden",
                     hx_boost="true",
                     hx_target="#content",
                 ):
-                    with tag.div(classes="flex flex-col gap-3"):
-                        # Top Logo Header
-                        with tag.div(classes="flex items-center justify-between px-2 pt-1"):
-                            with tag.a(
-                                href=str(request.url_for("index")),
-                                classes="flex items-center gap-2.5",
+                    # Top Logo Header (pinned)
+                    with tag.div(classes="flex shrink-0 items-center justify-between px-2 pt-1 pb-2"):
+                        with tag.a(
+                            href=str(request.url_for("index")),
+                            classes="flex items-center gap-2.5",
+                        ):
+                            with tag.img(
+                                src=static_url(request, "logo.light.svg"),
+                                classes="h-6 dark:hidden",
                             ):
-                                with tag.img(
-                                    src=static_url(request, "logo.light.svg"),
-                                    classes="h-6 dark:hidden",
-                                ):
-                                    pass
-                                with tag.img(
-                                    src=static_url(request, "logo.dark.svg"),
-                                    classes="h-6 hidden dark:block",
-                                ):
-                                    pass
-                            with tag.span(
-                                classes="rounded-md border border-base-300 bg-base-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-base-content/60"
+                                pass
+                            with tag.img(
+                                src=static_url(request, "logo.dark.svg"),
+                                classes="h-6 hidden dark:block",
                             ):
-                                text("Local · Admin" if settings.is_development() else "Admin")
+                                pass
+                        with tag.span(
+                            classes="rounded-md border border-base-300 bg-base-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-base-content/60"
+                        ):
+                            text("Local · Admin" if settings.is_development() else "Admin")
 
-                        # Sidebar Navigation Menu
+                    # Scrollable Sidebar Navigation Menu
+                    with tag.div(classes="min-h-0 flex-1 overflow-y-auto pr-0.5"):
                         with menu(request, navigation, active_route_name, oob=False):
                             pass
 
-                    # Sidebar Footer (Theme toggle + Auth Logout)
+                    # Sidebar Footer (pinned, always visible)
                     with tag.div(
-                        classes="mt-auto border-t border-base-200 pt-3 flex flex-col gap-1"
+                        classes="shrink-0 border-t border-base-200 pt-2.5 flex flex-col gap-0.5"
                     ):
                         with tag.button(
                             type="button",
