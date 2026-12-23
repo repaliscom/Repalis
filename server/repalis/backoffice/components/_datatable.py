@@ -729,16 +729,22 @@ def pagination(
     with _pagination_controls(
         request, pagination, has_next=end < count, hx_target=hx_target
     ):
-        text("Showing ")
-        with tag.span(classes="font-bold"):
-            text(str(start))
-        text(" to ")
-        with tag.span(classes="font-bold"):
-            text(str(end))
-        text(" of ")
-        with tag.span(classes="font-bold"):
-            text(str(count))
-        text(" entries")
+        if count == 0:
+            text("Showing ")
+            with tag.span(classes="font-bold"):
+                text("0")
+            text(" entries")
+        else:
+            text("Showing ")
+            with tag.span(classes="font-bold"):
+                text(str(start))
+            text(" to ")
+            with tag.span(classes="font-bold"):
+                text(str(end))
+            text(" of ")
+            with tag.span(classes="font-bold"):
+                text(str(count))
+            text(" entries")
     yield
 
 
