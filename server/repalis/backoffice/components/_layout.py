@@ -199,22 +199,5 @@ def layout(
                             with tag.span():
                                 text("Sign out")
 
-        with tag.script():
-            text("""
-                (function () {
-                    function resetShellScroll(e) {
-                        if (e && e.detail && e.detail.target && e.detail.target.id !== 'content') return;
-                        var shell = document.querySelector('.repalis-main-shell');
-                        if (shell) shell.scrollTop = 0;
-                        window.scrollTo(0, 0);
-                    }
-                    document.addEventListener('htmx:afterSwap', resetShellScroll);
-                    document.addEventListener('htmx:afterSettle', resetShellScroll);
-                    document.addEventListener('htmx:pushedIntoHistory', function () {
-                        requestAnimationFrame(function () { resetShellScroll(); });
-                    });
-                })();
-            """)
-
 
 __all__ = ["layout"]

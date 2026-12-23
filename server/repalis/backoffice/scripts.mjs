@@ -97,6 +97,9 @@ const formPostSSE = (formElement, target) => {
 window.formPostSSE = formPostSSE;
 
 const THEME_STORAGE_KEY = "repalis-backoffice-theme";
+const REDUCED_MOTION_QUERY = window.matchMedia(
+  "(prefers-reduced-motion: reduce)",
+);
 
 const applyTheme = (theme) => {
   const resolved = theme === "repalis-light" ? "repalis-light" : "repalis-dark";
@@ -107,6 +110,60 @@ const applyTheme = (theme) => {
 
 applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || "repalis-dark");
 
+let activeThemeTransition = null;
+
+const runRepalisThemeTransition = (nextTheme, originX, originY) => {
+  const root = document.documentElement;
+  const toLight = nextTheme === "repalis-light";
+
+  if (
+    REDUCED_MOTION_QUERY.matches ||
+    typeof document.startViewTransition !== "function"
+  ) {
+    localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    applyTheme(nextTheme);
+    return;
+  }
+
+  if (activeThemeTransition) {
+    try {
+      activeThemeTransition.skipTransition();
+    } catch {
+      // Ignore already finished transitions.
+    }
+  }
+
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const cx = Number.isFinite(originX) ? originX : 56;
+  const cy = Number.isFinite(originY) ? originY : height - 40;
+  const furthestDist = Math.hypot(
+    Math.max(cx, width - cx),
+    Math.max(cy, height - cy),
+  );
+
+  // Architectural 1.2:1 elliptical silk contour guaranteed to cover furthest corner at 100%.
+  root.style.setProperty("--rp-ox", `${Math.round(cx)}px`);
+  root.style.setProperty("--rp-oy", `${Math.round(cy)}px`);
+  root.style.setProperty("--rp-rx", `${Math.ceil(furthestDist * 1.25)}px`);
+  root.style.setProperty("--rp-ry", `${Math.ceil(furthestDist * 1.05)}px`);
+  root.setAttribute("data-theme-transition", toLight ? "light" : "dark");
+
+  const transition = document.startViewTransition(() => {
+    localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    applyTheme(nextTheme);
+  });
+
+  activeThemeTransition = transition;
+
+  transition.finished.finally(() => {
+    if (activeThemeTransition === transition) {
+      activeThemeTransition = null;
+      root.removeAttribute("data-theme-transition");
+    }
+  });
+};
+
 document.addEventListener("click", (event) => {
   const toggleBtn = event.target.closest("[data-theme-toggle]");
   if (!toggleBtn) {
@@ -114,12 +171,36 @@ document.addEventListener("click", (event) => {
   }
   const current = document.documentElement.getAttribute("data-theme");
   const next = current === "repalis-light" ? "repalis-dark" : "repalis-light";
-  localStorage.setItem(THEME_STORAGE_KEY, next);
-  applyTheme(next);
+  const rect = toggleBtn.getBoundingClientRect();
+  const originX =
+    event.clientX > 0 ? event.clientX : rect.left + rect.width / 2;
+  const originY =
+    event.clientY > 0 ? event.clientY : rect.top + rect.height / 2;
+  runRepalisThemeTransition(next, originX, originY);
 });
 
-document.addEventListener("htmx:afterSwap", () => {
+const resetShellScroll = (event) => {
+  if (event?.detail?.target && event.detail.target.id !== "content") {
+    return;
+  }
+  const shell = document.querySelector(".repalis-main-shell");
+  if (shell) {
+    shell.scrollTop = 0;
+  }
+  window.scrollTo(0, 0);
+};
+
+document.addEventListener("htmx:afterSwap", (event) => {
   applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || "repalis-dark");
+  resetShellScroll(event);
+});
+
+document.addEventListener("htmx:afterSettle", (event) => {
+  resetShellScroll(event);
+});
+
+document.addEventListener("htmx:pushedIntoHistory", () => {
+  requestAnimationFrame(() => resetShellScroll());
 });
 
 const SIDEBAR_STORAGE_KEY = "repalis-backoffice-sidebar";
