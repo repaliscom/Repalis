@@ -42,8 +42,7 @@ export default async function Page(props: {
 }) {
   const params = await props.params
   const api = await getServerSideAPI()
-  const organization = await getOrganizationBySlugOrNotFound(
-    api,
+  const organization = await getOrganizationBySlugOrNotFound(await getServerSideAPI(), 
     params.organization,
   )
 

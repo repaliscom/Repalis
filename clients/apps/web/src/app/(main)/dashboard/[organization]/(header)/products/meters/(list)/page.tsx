@@ -1,6 +1,6 @@
-import { MasterDetailIndex } from '@/components/Layout/MasterDetailIndex'
-import { MeterIngestionGuide } from '@/components/Meter/MeterIngestionGuide'
 import { getServerSideAPI } from '@/utils/client/serverside'
+import { MasterDetailIndex } from '@/components/Layout/MasterDetailIndex'
+import { MetersEmptyState } from '@/components/Meter/MetersEmptyState'
 import { getOrganizationBySlugOrNotFound } from '@/utils/organization'
 import { Metadata } from 'next'
 
@@ -17,8 +17,7 @@ export default async function Page(props: {
   const params = await props.params
   const searchParams = await props.searchParams
   const api = await getServerSideAPI()
-  const organization = await getOrganizationBySlugOrNotFound(
-    api,
+  const organization = await getOrganizationBySlugOrNotFound(await getServerSideAPI(), 
     params.organization,
   )
 
@@ -44,6 +43,5 @@ export default async function Page(props: {
     return <MasterDetailIndex redirectTo={redirectUrl} />
   }
 
-  // Otherwise show empty state with create button
-  return <MeterIngestionGuide />
+  return <MetersEmptyState />
 }

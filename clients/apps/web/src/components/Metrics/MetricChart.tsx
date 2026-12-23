@@ -22,6 +22,8 @@ interface MetricChartProps {
   simple?: boolean
   showYAxis?: boolean
   chartType?: 'line' | 'bar'
+  maxBarSize?: number
+  yAxisFormatter?: (value: number) => string
   activeCursorIndex?: number | null
 }
 

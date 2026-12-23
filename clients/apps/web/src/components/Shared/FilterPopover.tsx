@@ -58,6 +58,7 @@ export interface SingleFilter extends FilterBase {
   type: 'single'
   value: string | null
   defaultValue?: string | null
+  selectable?: boolean
   onChange: (value: string | null) => void
 }
 
