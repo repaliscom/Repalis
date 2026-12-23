@@ -16,8 +16,8 @@ import {
   ElementsConsumer,
   PaymentElement,
 } from '@stripe/react-stripe-js'
+import { loadRepalisStripe } from '@/utils/stripe'
 import {
-  loadStripe,
   type Stripe,
   type StripeElementLocale,
   type StripeElements,
@@ -92,10 +92,7 @@ export const PaymentMethodForm = ({
     () => toStripeElementLocale(locale),
     [locale],
   )
-  const stripePromise = useMemo(
-    () => loadStripe(process.env.NEXT_PUBLIC_STRIPE_KEY || ''),
-    [],
-  )
+  const stripePromise = useMemo(() => loadRepalisStripe(), [])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(!!redirectStatus)
 

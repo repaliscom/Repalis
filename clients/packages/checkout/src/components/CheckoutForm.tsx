@@ -952,13 +952,15 @@ const StripeCheckoutForm = (props: CheckoutFormProps) => {
   const {
     payment_processor_metadata: { publishable_key },
   } = checkout
-  const stripePromise = useMemo(
-    () =>
-      loadStripe(publishable_key, {
-        developerTools: { assistant: { enabled: false } },
-      }),
-    [publishable_key],
-  )
+  const stripePromise = useMemo(() => {
+    const cleaned = publishable_key?.trim()
+    if (!cleaned || cleaned.toUpperCase().includes('REPLACE')) {
+      return Promise.resolve(null)
+    }
+    return loadStripe(cleaned, {
+      developerTools: { assistant: { enabled: false } },
+    })
+  }, [publishable_key])
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<
     string | undefined
