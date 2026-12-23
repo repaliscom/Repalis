@@ -2,7 +2,7 @@ import { loadStripe } from '@stripe/stripe-js'
 
 const isUsableStripeKey = (key: string | undefined): key is string => {
   const cleaned = key?.trim()
-  return Boolean(cleaned) && !cleaned.toUpperCase().includes('REPLACE')
+  return Boolean(cleaned && !cleaned.toUpperCase().includes('REPLACE'))
 }
 
 export const loadRepalisStripe = () => {
