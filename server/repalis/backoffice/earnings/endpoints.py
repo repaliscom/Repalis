@@ -59,12 +59,21 @@ def _is_usable_key(key: str) -> bool:
 
 def _detect_key_mode(key: str, test_prefix: str, live_prefix: str) -> str:
     if not _is_usable_key(key):
-        return "Not Configured"
+        return "Not set"
     if key.startswith(test_prefix):
         return "Test Mode"
     if key.startswith(live_prefix):
-        return "Live Mode"
+        return "Live"
     return "Configured"
+
+
+def _status_dot(color_class: str, label: str) -> None:
+    with tag.span(
+        classes="inline-flex items-center gap-1.5 text-xs font-medium text-base-content/70"
+    ):
+        with tag.span(classes=f"h-1.5 w-1.5 rounded-full {color_class}"):
+            pass
+        text(label)
 
 
 async def _fetch_stripe_settlement_info(
@@ -72,7 +81,7 @@ async def _fetch_stripe_settlement_info(
 ) -> _StripeSettlementInfo:
     secret_key = secret_key.strip()
     if not _is_usable_key(secret_key):
-        return _StripeSettlementInfo(configured=False, mode="Not Configured")
+        return _StripeSettlementInfo(configured=False, mode="Not set")
 
     mode = _detect_key_mode(secret_key, "sk_test_", "sk_live_")
     info = _StripeSettlementInfo(
@@ -131,16 +140,16 @@ def _fee_type_label(fee_type: str | PlatformFeeType | None) -> str:
     if fee_type is None:
         return "Other"
     mapping: dict[str | PlatformFeeType, str] = {
-        PlatformFeeType.payment: "Base Payment Commission",
-        PlatformFeeType.subscription: "Recurring Subscription Fee",
-        PlatformFeeType.international_payment: "International Card Fee",
-        PlatformFeeType.payout: "Payout Processing Fee",
-        PlatformFeeType.cross_border_transfer: "Cross-Border Transfer Fee",
-        PlatformFeeType.account: "Active Account Monthly Fee",
-        PlatformFeeType.dispute: "Dispute Fee Recovery",
+        PlatformFeeType.payment: "Base Commission",
+        PlatformFeeType.subscription: "Subscription Fee",
+        PlatformFeeType.international_payment: "International Fee",
+        PlatformFeeType.payout: "Payout Fee",
+        PlatformFeeType.cross_border_transfer: "Cross-Border Fee",
+        PlatformFeeType.account: "Account Fee",
+        PlatformFeeType.dispute: "Dispute Recovery",
         PlatformFeeType.invoice: "Invoice Fee",
-        PlatformFeeType.fee_credit: "Promotional / Fee Credits Applied",
-        PlatformFeeType.platform: "Legacy Platform Fee",
+        PlatformFeeType.fee_credit: "Fee Credits",
+        PlatformFeeType.platform: "Platform Fee",
     }
     return mapping.get(fee_type, str(fee_type).replace("_", " ").title())
 
@@ -159,7 +168,6 @@ async def index(
 ) -> None:
     cutoff = _period_cutoff(period)
 
-    # 1. Repalis Platform Commission Ledger (account_id IS NULL, type = balance, platform_fee_type IS NOT NULL)
     fee_where: list[Any] = [
         Transaction.deleted_at.is_(None),
         Transaction.account_id.is_(None),
@@ -193,7 +201,6 @@ async def index(
     fee_offsets = sum(int(r.offsets) for r in fee_rows)
     net_commission = sum(int(r.net_amount) for r in fee_rows)
 
-    # 2. Processor Gateway Costs (account_id IS NULL, type = processor_fee)
     proc_fee_where: list[Any] = [
         Transaction.deleted_at.is_(None),
         Transaction.account_id.is_(None),
@@ -216,7 +223,6 @@ async def index(
     processor_fees_net = sum(int(r.total_amount) for r in proc_fee_rows)
     net_platform_earnings = net_commission + processor_fees_net
 
-    # 3. Gross Payment Volume Processed by Gateway + Currency
     gmv_where: list[Any] = [
         Transaction.deleted_at.is_(None),
         Transaction.type == TransactionType.payment,
@@ -243,7 +249,6 @@ async def index(
     )
     total_payments_count = sum(int(r.tx_count) for r in gmv_rows)
 
-    # 4. Top Seller Accounts by Net Commission Earned
     seller_tx = aliased(Transaction)
     seller_where: list[Any] = [
         Transaction.deleted_at.is_(None),
@@ -312,291 +317,210 @@ async def index(
     )
     razorpay_mode = _detect_key_mode(razorpay_key_id, "rzp_test_", "rzp_live_")
 
+    gateways_url = str(request.url_for("gateways:list"))
+
     with layout(
         request,
-        [("Commission Earnings", str(request.url_for("earnings:index")))],
+        [("Earnings", str(request.url_for("earnings:index")))],
         "earnings:index",
     ):
-        with tag.div(classes="flex flex-col gap-8"):
-            # Header + Timeframe Pills
-            with tag.div(classes="flex flex-wrap items-center justify-between gap-4"):
+        with tag.div(classes="flex flex-col gap-6"):
+            # Header
+            with tag.div(classes="flex flex-wrap items-end justify-between gap-4"):
                 with tag.div(classes="flex flex-col gap-1"):
                     with tag.h1(classes="text-2xl font-medium tracking-tight"):
-                        text("Commission Earnings & Settlements")
-                    with tag.p(classes="text-sm text-base-content/60"):
-                        text(
-                            "Track Repalis platform fees earned, processor costs, per-seller commissions, and where funds settle."
-                        )
+                        text("Earnings")
+                    with tag.p(classes="text-sm text-base-content/50"):
+                        text("Platform commission, gateway fees, and settlements.")
 
-                with tag.div(classes="join"):
-                    for opt, label in [
-                        ("all", "All Time"),
-                        ("30d", "Last 30 Days"),
-                        ("7d", "Last 7 Days"),
-                    ]:
-                        btn_classes = (
-                            "btn btn-sm join-item btn-primary"
-                            if period == opt
-                            else "btn btn-sm join-item btn-ghost border border-base-300"
-                        )
-                        with tag.a(
-                            href=f"{request.url_for('earnings:index')}?period={opt}",
-                            classes=btn_classes,
+                with tag.div(classes="flex items-center gap-2"):
+                    with tag.div(
+                        classes="inline-flex rounded-xl border border-base-200 bg-base-100 p-0.5"
+                    ):
+                        for opt, label in [
+                            ("all", "All"),
+                            ("30d", "30d"),
+                            ("7d", "7d"),
+                        ]:
+                            pill_cls = (
+                                "rounded-lg bg-base-content px-3 py-1.5 text-xs font-medium text-base-100"
+                                if period == opt
+                                else "rounded-lg px-3 py-1.5 text-xs text-base-content/60 hover:text-base-content"
+                            )
+                            with tag.a(
+                                href=f"{request.url_for('earnings:index')}?period={opt}",
+                                classes=pill_cls,
+                            ):
+                                text(label)
+
+                    with tag.a(
+                        href=gateways_url,
+                        classes="btn btn-sm btn-ghost border border-base-200 bg-base-100 font-normal hover:bg-base-200/60",
+                    ):
+                        text("Gateways")
+                        with tag.span(
+                            classes="icon-arrow-right text-[14px] opacity-60"
                         ):
-                            text(label)
+                            pass
 
-            # Top 4 KPI Cards
+            # 4 Minimal KPI Cards
             with tag.div(
                 classes="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
             ):
                 with metric_card(
-                    "Gross Commission Billed",
-                    formatters.currency(gross_commission, "usd"),
-                    subtitle=(
-                        f"Credits / reversals: {formatters.currency(fee_offsets, 'usd')}"
-                        if fee_offsets < 0
-                        else "No credits or reversals"
-                    ),
-                ):
-                    pass
-                with metric_card(
-                    "Net Commission Earned",
-                    formatters.currency(net_commission, "usd"),
-                    subtitle="After seller fee credits & refund reversals",
-                    trend="up" if net_commission > 0 else "neutral",
-                ):
-                    pass
-                with metric_card(
-                    "Gateway Processing Costs",
-                    formatters.currency(abs(processor_fees_net), "usd"),
-                    subtitle="Total processor fees deducted by gateways",
-                ):
-                    pass
-                with metric_card(
-                    "Net Platform Earnings",
+                    "Net Earnings",
                     formatters.currency(net_platform_earnings, "usd"),
+                    trend="up" if net_platform_earnings > 0 else None,
+                ):
+                    pass
+                with metric_card(
+                    "Commission",
+                    formatters.currency(net_commission, "usd"),
                     subtitle=(
-                        f"{total_payments_count} successful payments ({formatters.currency(total_gmv_usd, 'usd')} USD GMV)"
-                        if total_gmv_usd > 0
-                        else f"{total_payments_count} successful payments processed"
+                        f"{formatters.currency(gross_commission, 'usd')} gross · {formatters.currency(fee_offsets, 'usd')} reversals"
+                        if fee_offsets < 0
+                        else None
                     ),
-                    trend="up" if net_platform_earnings > 0 else "neutral",
+                ):
+                    pass
+                with metric_card(
+                    "Gateway Fees",
+                    formatters.currency(abs(processor_fees_net), "usd"),
+                ):
+                    pass
+                with metric_card(
+                    "Payments",
+                    str(total_payments_count),
+                    subtitle=(
+                        f"{formatters.currency(total_gmv_usd, 'usd')} USD volume"
+                        if total_gmv_usd > 0
+                        else None
+                    ),
                 ):
                     pass
 
-            # Platform Settlement Accounts (Where Repalis Funds Settle)
-            with tag.div(classes="flex flex-col gap-3"):
-                with tag.h2(classes="text-base font-medium"):
-                    text("Platform Settlement Accounts")
-                with tag.div(classes="grid grid-cols-1 gap-4 lg:grid-cols-2"):
-                    # Stripe Card
-                    with tag.div(
-                        classes="card rounded-2xl border border-base-200 bg-base-100 p-5 flex flex-col gap-4"
-                    ):
-                        with tag.div(classes="flex items-center justify-between gap-2"):
-                            with tag.div(classes="flex items-center gap-2.5"):
-                                with tag.span(
-                                    classes="icon-credit-card text-[18px] text-base-content/70"
-                                ):
-                                    pass
-                                with tag.div():
-                                    with tag.div(classes="font-medium text-sm"):
-                                        text("Stripe Platform Account")
-                                    with tag.div(
-                                        classes="text-xs text-base-content/50"
-                                    ):
-                                        text(
-                                            stripe_info.account_id
-                                            or "Global cards, Apple Pay, Google Pay, Connect payouts"
-                                        )
-                            with tag.span(
-                                classes=(
-                                    "badge badge-success badge-sm"
-                                    if stripe_info.configured and not stripe_info.error
-                                    else "badge badge-warning badge-sm"
-                                    if stripe_info.configured
-                                    else "badge badge-ghost badge-sm"
-                                )
-                            ):
-                                text(stripe_info.mode)
-
-                        if stripe_info.configured:
-                            with tag.div(
-                                classes="grid grid-cols-2 gap-3 text-xs border-t border-base-200 pt-3"
-                            ):
-                                with tag.div():
-                                    with tag.div(classes="text-base-content/50"):
-                                        text("Available Balance")
-                                    if stripe_info.available_balances:
-                                        for curr, amt in stripe_info.available_balances:
-                                            with tag.div(
-                                                classes="font-mono text-sm font-medium mt-0.5"
-                                            ):
-                                                text(formatters.currency(amt, curr))
-                                    else:
-                                        with tag.div(
-                                            classes="font-mono text-sm text-base-content/60 mt-0.5"
-                                        ):
-                                            text("—")
-                                with tag.div():
-                                    with tag.div(classes="text-base-content/50"):
-                                        text("Pending Settlement")
-                                    if stripe_info.pending_balances:
-                                        for curr, amt in stripe_info.pending_balances:
-                                            with tag.div(
-                                                classes="font-mono text-sm font-medium mt-0.5"
-                                            ):
-                                                text(formatters.currency(amt, curr))
-                                    else:
-                                        with tag.div(
-                                            classes="font-mono text-sm text-base-content/60 mt-0.5"
-                                        ):
-                                            text("—")
-
-                            if stripe_info.bank_accounts:
-                                with tag.div(
-                                    classes="border-t border-base-200 pt-3 flex flex-col gap-1.5"
-                                ):
-                                    with tag.div(
-                                        classes="text-xs font-medium text-base-content/60"
-                                    ):
-                                        text("Linked Settlement Bank Accounts")
-                                    for (
-                                        bank_name,
-                                        last4,
-                                        curr,
-                                        bank_status,
-                                    ) in stripe_info.bank_accounts:
-                                        with tag.div(
-                                            classes="flex items-center justify-between text-xs"
-                                        ):
-                                            with tag.span(classes="font-mono"):
-                                                text(
-                                                    f"{bank_name} ••••{last4} ({curr.upper()})"
-                                                )
-                                            with tag.span(
-                                                classes="badge badge-ghost badge-xs"
-                                            ):
-                                                text(bank_status)
-                            elif stripe_info.business_name:
-                                with tag.div(
-                                    classes="border-t border-base-200 pt-3 text-xs text-base-content/60"
-                                ):
-                                    text(
-                                        f"Settles via Stripe Dashboard for {stripe_info.business_name}"
-                                        + (
-                                            f" ({stripe_info.country})"
-                                            if stripe_info.country
-                                            else ""
-                                        )
-                                    )
-                            if stripe_info.error:
-                                with tag.div(classes="text-xs text-warning"):
-                                    text(f"Stripe API note: {stripe_info.error}")
-                        else:
-                            with tag.p(
-                                classes="text-xs text-base-content/50 border-t border-base-200 pt-3"
-                            ):
-                                text(
-                                    "Set REPALIS_STRIPE_SECRET_KEY in server/.env to inspect live platform balances and payout destination bank details."
-                                )
-
-                    # Razorpay Card
-                    with tag.div(
-                        classes="card rounded-2xl border border-base-200 bg-base-100 p-5 flex flex-col gap-4"
-                    ):
-                        with tag.div(classes="flex items-center justify-between gap-2"):
-                            with tag.div(classes="flex items-center gap-2.5"):
-                                with tag.span(
-                                    classes="icon-landmark text-[18px] text-base-content/70"
-                                ):
-                                    pass
-                                with tag.div():
-                                    with tag.div(classes="font-medium text-sm"):
-                                        text("Razorpay Merchant Account")
-                                    with tag.div(
-                                        classes="text-xs text-base-content/50"
-                                    ):
-                                        text(
-                                            f"Key ID: {razorpay_key_id[:16]}..."
-                                            if razorpay_key_id
-                                            else "UPI, NetBanking, Wallets, Indian & International Cards"
-                                        )
-                            with tag.span(
-                                classes=(
-                                    "badge badge-success badge-sm"
-                                    if razorpay_configured
-                                    else "badge badge-ghost badge-sm"
-                                )
-                            ):
-                                text(razorpay_mode)
-
-                        with tag.div(
-                            classes="grid grid-cols-2 gap-3 text-xs border-t border-base-200 pt-3"
-                        ):
-                            with tag.div():
-                                with tag.div(classes="text-base-content/50"):
-                                    text("Settlement Destination")
-                                with tag.div(classes="font-medium text-sm mt-0.5"):
-                                    text("Razorpay Registered Bank (T+2)")
-                            with tag.div():
-                                with tag.div(classes="text-base-content/50"):
-                                    text("Primary Settlement Currency")
-                                with tag.div(
-                                    classes="font-mono text-sm font-medium mt-0.5"
-                                ):
-                                    text("INR / Multi-currency")
-
-                        with tag.div(
-                            classes="border-t border-base-200 pt-3 text-xs text-base-content/50"
-                        ):
-                            if razorpay_configured:
-                                text(
-                                    "Razorpay credentials configured. Repalis collects buyer payments into your Razorpay merchant account and tracks seller net earnings in the Repalis ledger."
-                                )
-                            else:
-                                text(
-                                    "Add REPALIS_RAZORPAY_KEY_ID, REPALIS_RAZORPAY_KEY_SECRET, and REPALIS_RAZORPAY_WEBHOOK_SECRET in server/.env to enable Razorpay checkout."
-                                )
-
-            # Commission Breakdown by Fee Type & Payment Volume by Gateway
-            with tag.div(classes="grid grid-cols-1 gap-6 lg:grid-cols-2"):
-                # Breakdown by Fee Type
+            # Compact Settlement Strip
+            with tag.div(classes="grid grid-cols-1 gap-4 lg:grid-cols-2"):
+                # Razorpay
                 with tag.div(
-                    classes="card rounded-2xl border border-base-200 bg-base-100 p-5 flex flex-col gap-4"
+                    classes="flex items-center justify-between gap-4 rounded-2xl border border-base-200 bg-base-100 px-5 py-4"
                 ):
-                    with tag.h2(classes="text-base font-medium"):
-                        text("Commission Breakdown by Fee Type")
+                    with tag.div(classes="flex items-center gap-3.5 min-w-0"):
+                        with tag.div(
+                            classes="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-base-200 bg-base-200/40"
+                        ):
+                            with tag.span(
+                                classes="icon-landmark text-[16px] text-base-content/80"
+                            ):
+                                pass
+                        with tag.div(classes="flex flex-col gap-0.5 min-w-0"):
+                            with tag.div(classes="flex items-center gap-2"):
+                                with tag.span(classes="text-sm font-medium"):
+                                    text("Razorpay")
+                                _status_dot(
+                                    "bg-success"
+                                    if razorpay_configured
+                                    else "bg-base-content/30",
+                                    razorpay_mode,
+                                )
+                            with tag.span(
+                                classes="truncate font-mono text-xs text-base-content/50"
+                            ):
+                                text(
+                                    f"{razorpay_key_id[:16]}… · Bank (T+2)"
+                                    if razorpay_configured
+                                    else "Not configured"
+                                )
+                    with tag.a(
+                        href=gateways_url,
+                        classes="shrink-0 text-xs text-base-content/60 hover:text-base-content",
+                    ):
+                        text("Manage →" if razorpay_configured else "Configure →")
+
+                # Stripe
+                with tag.div(
+                    classes="flex items-center justify-between gap-4 rounded-2xl border border-base-200 bg-base-100 px-5 py-4"
+                ):
+                    with tag.div(classes="flex items-center gap-3.5 min-w-0"):
+                        with tag.div(
+                            classes="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-base-200 bg-base-200/40"
+                        ):
+                            with tag.span(
+                                classes="icon-credit-card text-[16px] text-base-content/80"
+                            ):
+                                pass
+                        with tag.div(classes="flex flex-col gap-0.5 min-w-0"):
+                            with tag.div(classes="flex items-center gap-2"):
+                                with tag.span(classes="text-sm font-medium"):
+                                    text("Stripe")
+                                _status_dot(
+                                    "bg-success"
+                                    if stripe_info.configured and not stripe_info.error
+                                    else "bg-warning"
+                                    if stripe_info.configured
+                                    else "bg-base-content/30",
+                                    stripe_info.mode,
+                                )
+                            with tag.span(
+                                classes="truncate font-mono text-xs text-base-content/50"
+                            ):
+                                if stripe_info.configured and stripe_info.account_id:
+                                    bal_txt = ""
+                                    if stripe_info.available_balances:
+                                        c, a = stripe_info.available_balances[0]
+                                        bal_txt = f" · {formatters.currency(a, c)}"
+                                    text(f"{stripe_info.account_id}{bal_txt}")
+                                elif stripe_info.configured and stripe_info.error:
+                                    text("Check API key")
+                                else:
+                                    text("Disabled · Optional")
+                    with tag.a(
+                        href=gateways_url,
+                        classes="shrink-0 text-xs text-base-content/60 hover:text-base-content",
+                    ):
+                        text("Manage →" if stripe_info.configured else "Configure →")
+
+            # Breakdown Tables (2 Columns)
+            with tag.div(classes="grid grid-cols-1 gap-5 lg:grid-cols-2"):
+                # By Fee Type
+                with tag.div(
+                    classes="rounded-2xl border border-base-200 bg-base-100 overflow-hidden"
+                ):
+                    with tag.div(classes="border-b border-base-200 px-5 py-3.5"):
+                        with tag.h2(classes="text-sm font-medium"):
+                            text("By Fee Type")
                     with tag.div(classes="overflow-x-auto"):
                         with tag.table(classes="table table-sm w-full"):
                             with tag.thead():
-                                with tag.tr():
-                                    with tag.th():
-                                        text("Fee Category")
-                                    with tag.th(classes="text-right"):
-                                        text("Entries")
-                                    with tag.th(classes="text-right"):
-                                        text("Net Amount")
+                                with tag.tr(
+                                    classes="border-b border-base-200 text-[11px] uppercase tracking-wider text-base-content/40"
+                                ):
+                                    with tag.th(classes="font-medium pl-5"):
+                                        text("Category")
+                                    with tag.th(classes="font-medium text-right"):
+                                        text("Count")
+                                    with tag.th(classes="font-medium text-right pr-5"):
+                                        text("Net")
                             with tag.tbody():
                                 if not fee_rows:
                                     with tag.tr():
                                         with tag.td(
                                             colspan="3",
-                                            classes="text-center text-xs text-base-content/50 py-6",
+                                            classes="py-10 text-center text-xs text-base-content/40",
                                         ):
-                                            text(
-                                                "No commission transactions recorded for this period yet."
-                                            )
+                                            text("No commission entries yet.")
                                 for row in fee_rows:
-                                    with tag.tr():
-                                        with tag.td(classes="text-xs font-medium"):
+                                    with tag.tr(
+                                        classes="border-b border-base-200/60 last:border-0"
+                                    ):
+                                        with tag.td(classes="pl-5 text-xs font-medium"):
                                             text(_fee_type_label(row.platform_fee_type))
                                         with tag.td(
-                                            classes="text-right font-mono text-xs text-base-content/60"
+                                            classes="text-right font-mono text-xs text-base-content/50"
                                         ):
                                             text(str(row.tx_count))
                                         with tag.td(
-                                            classes="text-right font-mono text-xs font-medium"
+                                            classes="pr-5 text-right font-mono text-xs font-medium"
                                         ):
                                             text(
                                                 formatters.currency(
@@ -604,49 +528,52 @@ async def index(
                                                 )
                                             )
 
-                # Payment Volume by Gateway
+                # By Gateway
                 with tag.div(
-                    classes="card rounded-2xl border border-base-200 bg-base-100 p-5 flex flex-col gap-4"
+                    classes="rounded-2xl border border-base-200 bg-base-100 overflow-hidden"
                 ):
-                    with tag.h2(classes="text-base font-medium"):
-                        text("Processed Volume by Payment Gateway")
+                    with tag.div(classes="border-b border-base-200 px-5 py-3.5"):
+                        with tag.h2(classes="text-sm font-medium"):
+                            text("By Gateway")
                     with tag.div(classes="overflow-x-auto"):
                         with tag.table(classes="table table-sm w-full"):
                             with tag.thead():
-                                with tag.tr():
-                                    with tag.th():
+                                with tag.tr(
+                                    classes="border-b border-base-200 text-[11px] uppercase tracking-wider text-base-content/40"
+                                ):
+                                    with tag.th(classes="font-medium pl-5"):
                                         text("Gateway")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium"):
                                         text("Currency")
-                                    with tag.th(classes="text-right"):
-                                        text("Payments")
-                                    with tag.th(classes="text-right"):
+                                    with tag.th(classes="font-medium text-right"):
+                                        text("Count")
+                                    with tag.th(classes="font-medium text-right pr-5"):
                                         text("Volume")
                             with tag.tbody():
                                 if not gmv_rows:
                                     with tag.tr():
                                         with tag.td(
                                             colspan="4",
-                                            classes="text-center text-xs text-base-content/50 py-6",
+                                            classes="py-10 text-center text-xs text-base-content/40",
                                         ):
-                                            text(
-                                                "No captured payment transactions recorded yet."
-                                            )
+                                            text("No captured payments yet.")
                                 for row in gmv_rows:
                                     curr = str(row.currency or "usd")
-                                    with tag.tr():
-                                        with tag.td(classes="text-xs font-medium"):
+                                    with tag.tr(
+                                        classes="border-b border-base-200/60 last:border-0"
+                                    ):
+                                        with tag.td(classes="pl-5 text-xs font-medium"):
                                             text(_processor_label(row.processor))
                                         with tag.td(
-                                            classes="font-mono text-xs uppercase text-base-content/60"
+                                            classes="font-mono text-xs uppercase text-base-content/50"
                                         ):
                                             text(curr)
                                         with tag.td(
-                                            classes="text-right font-mono text-xs text-base-content/60"
+                                            classes="text-right font-mono text-xs text-base-content/50"
                                         ):
                                             text(str(row.tx_count))
                                         with tag.td(
-                                            classes="text-right font-mono text-xs font-medium"
+                                            classes="pr-5 text-right font-mono text-xs font-medium"
                                         ):
                                             text(
                                                 formatters.currency(
@@ -654,40 +581,42 @@ async def index(
                                                 )
                                             )
 
-            # Top Organizations by Commission Generated
+            # Top Sellers
             with tag.div(
-                classes="card rounded-2xl border border-base-200 bg-base-100 p-5 flex flex-col gap-4"
+                classes="rounded-2xl border border-base-200 bg-base-100 overflow-hidden"
             ):
-                with tag.div(classes="flex items-center justify-between"):
-                    with tag.h2(classes="text-base font-medium"):
-                        text("Top Sellers by Commission Earned")
-                    with tag.span(classes="text-xs text-base-content/50"):
-                        text(f"Showing top {len(seller_rows)} seller accounts")
+                with tag.div(
+                    classes="flex items-center justify-between border-b border-base-200 px-5 py-3.5"
+                ):
+                    with tag.h2(classes="text-sm font-medium"):
+                        text("Top Sellers")
+                    with tag.span(classes="text-xs text-base-content/40"):
+                        text(f"{len(seller_rows)} active")
 
                 with tag.div(classes="overflow-x-auto"):
                     with tag.table(classes="table table-sm w-full"):
                         with tag.thead():
-                            with tag.tr():
-                                with tag.th():
-                                    text("Seller / Organization")
-                                with tag.th():
-                                    text("Active Fee Rate")
-                                with tag.th(classes="text-right"):
-                                    text("Fee Entries")
-                                with tag.th(classes="text-right"):
-                                    text("Gross Billed")
-                                with tag.th(classes="text-right"):
-                                    text("Credits / Reversals")
-                                with tag.th(classes="text-right"):
+                            with tag.tr(
+                                classes="border-b border-base-200 text-[11px] uppercase tracking-wider text-base-content/40"
+                            ):
+                                with tag.th(classes="font-medium pl-5 w-[34%]"):
+                                    text("Seller")
+                                with tag.th(classes="font-medium w-[22%]"):
+                                    text("Fee Rate")
+                                with tag.th(classes="font-medium text-right w-[12%]"):
+                                    text("Entries")
+                                with tag.th(classes="font-medium text-right w-[16%]"):
+                                    text("Gross")
+                                with tag.th(classes="font-medium text-right pr-5 w-[16%]"):
                                     text("Net Commission")
                         with tag.tbody():
                             if not seller_rows:
                                 with tag.tr():
                                     with tag.td(
-                                        colspan="6",
-                                        classes="text-center text-xs text-base-content/50 py-6",
+                                        colspan="5",
+                                        classes="py-10 text-center text-xs text-base-content/40",
                                     ):
-                                        text("No seller commissions generated yet.")
+                                        text("No seller commissions yet.")
                             for row in seller_rows:
                                 acc = accounts_by_id.get(row.account_id)
                                 orgs = acc.organizations if acc is not None else []
@@ -706,8 +635,10 @@ async def index(
                                 )
                                 is_custom = bool(acc and acc.platform_fee_overridden)
 
-                                with tag.tr():
-                                    with tag.td():
+                                with tag.tr(
+                                    classes="border-b border-base-200/60 last:border-0"
+                                ):
+                                    with tag.td(classes="pl-5"):
                                         if primary_org is not None:
                                             with tag.a(
                                                 href=str(
@@ -716,39 +647,27 @@ async def index(
                                                         organization_id=primary_org.id,
                                                     )
                                                 ),
-                                                classes="link link-hover font-medium text-xs",
+                                                classes="text-xs font-medium hover:underline",
                                             ):
                                                 text(primary_org.name)
-                                            if len(orgs) > 1:
-                                                with tag.span(
-                                                    classes="text-xs text-base-content/50 ml-1"
-                                                ):
-                                                    text(f"(+{len(orgs) - 1} more)")
                                         else:
                                             with tag.span(
-                                                classes="font-mono text-xs text-base-content/60"
+                                                classes="font-mono text-xs text-base-content/50"
                                             ):
                                                 text(str(row.account_id))
                                     with tag.td():
                                         with tag.div(
-                                            classes="flex items-center gap-1.5"
+                                            classes="flex items-center gap-2"
                                         ):
                                             with tag.span(classes="font-mono text-xs"):
                                                 text(rate_label)
-                                            with tag.span(
-                                                classes=(
-                                                    "badge badge-accent badge-xs"
-                                                    if is_custom
-                                                    else "badge badge-ghost badge-xs"
-                                                )
-                                            ):
-                                                text(
-                                                    "VIP Override"
-                                                    if is_custom
-                                                    else "Plan"
-                                                )
+                                            if is_custom:
+                                                with tag.span(
+                                                    classes="rounded-md bg-base-200 px-1.5 py-0.5 text-[10px] font-medium text-base-content/70"
+                                                ):
+                                                    text("Custom")
                                     with tag.td(
-                                        classes="text-right font-mono text-xs text-base-content/60"
+                                        classes="text-right font-mono text-xs text-base-content/50"
                                     ):
                                         text(str(row.tx_count))
                                     with tag.td(classes="text-right font-mono text-xs"):
@@ -758,13 +677,7 @@ async def index(
                                             )
                                         )
                                     with tag.td(
-                                        classes="text-right font-mono text-xs text-base-content/60"
-                                    ):
-                                        text(
-                                            formatters.currency(int(row.offsets), "usd")
-                                        )
-                                    with tag.td(
-                                        classes="text-right font-mono text-xs font-medium"
+                                        classes="pr-5 text-right font-mono text-xs font-medium"
                                     ):
                                         text(
                                             formatters.currency(

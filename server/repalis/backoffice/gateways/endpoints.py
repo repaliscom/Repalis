@@ -8,6 +8,7 @@ from tagflow import tag, text
 
 from repalis.backoffice.dependencies import get_admin
 from repalis.backoffice.routing import BackofficeRouter
+from repalis.enums import PaymentProcessor
 from repalis.models import PaymentGateway
 from repalis.models.backoffice_user_session import BackofficeUserSession
 from repalis.payment_gateway.service import (
@@ -26,21 +27,15 @@ from ..responses import HXRedirectResponse
 from ..toast import add_toast
 
 _NOTICE_MESSAGES: dict[str, tuple[str, str]] = {
-    "keys_saved": ("success", "Gateway API keys encrypted and saved."),
-    "keys_removed": ("success", "Removed stored Backoffice API keys."),
-    "toggled": ("success", "Payment gateway status updated."),
-    "default_updated": ("success", "Default payment gateway updated."),
-    "missing_keys": (
-        "error",
-        "Add valid API keys for this gateway before enabling it.",
-    ),
-    "last_gateway": (
-        "error",
-        "At least one payment gateway must remain active.",
-    ),
+    "keys_saved": ("success", "API keys encrypted and saved."),
+    "keys_removed": ("success", "Stored Backoffice API keys removed."),
+    "toggled": ("success", "Gateway status updated."),
+    "default_updated": ("success", "Default gateway updated."),
+    "missing_keys": ("error", "Add valid API keys before enabling this gateway."),
+    "last_gateway": ("error", "At least one gateway must remain active."),
     "last_gateway_keys": (
         "error",
-        "Cannot remove Backoffice keys while this is the only active gateway without server/.env keys. Enable another gateway first.",
+        "Cannot remove keys from the only active gateway without .env fallback.",
     ),
 }
 
@@ -60,6 +55,28 @@ def _actor_label(admin_session: BackofficeUserSession) -> str:
     return "backoffice-admin"
 
 
+def _gateway_icon(processor: PaymentProcessor) -> str:
+    if processor == PaymentProcessor.razorpay:
+        return "icon-landmark"
+    return "icon-credit-card"
+
+
+def _currency_summary(currencies: list[Any]) -> str:
+    codes = [str(c).upper() for c in currencies]
+    if len(codes) <= 4:
+        return " · ".join(codes)
+    return f"{' · '.join(codes[:3])} +{len(codes) - 3}"
+
+
+def _status_dot(color_class: str, label: str) -> None:
+    with tag.span(
+        classes="inline-flex items-center gap-1.5 text-xs font-medium text-base-content/70"
+    ):
+        with tag.span(classes=f"h-1.5 w-1.5 rounded-full {color_class}"):
+            pass
+        text(label)
+
+
 def _render_credentials_modal(
     *,
     gateway: PaymentGateway,
@@ -70,11 +87,10 @@ def _render_credentials_modal(
     submitted_values: Mapping[str, Any] | None = None,
 ) -> None:
     fields = GATEWAY_CREDENTIAL_FIELDS[gateway.processor]
-    has_db_creds = bool(db_creds)
     with modal(
-        f"Configure {gateway.display_name} API Keys",
+        f"{gateway.display_name} API Keys",
         open=True,
-        box_classes="max-w-xl",
+        box_classes="max-w-lg rounded-2xl border border-base-200 bg-base-100 p-6",
     ):
         with tag.form(
             id="gateway-credentials-form",
@@ -83,13 +99,13 @@ def _render_credentials_modal(
             hx_swap="innerHTML",
             classes="space-y-4",
         ):
-            with tag.p(classes="text-xs text-base-content/60"):
-                text(
-                    "Keys saved here are encrypted at rest with Repalis Secrets Encryption and immediately override server/.env without restarting services."
-                )
+            with tag.p(classes="text-xs text-base-content/50"):
+                text("Encrypted at rest and applied immediately without restarts.")
 
             if error_message:
-                with tag.div(classes="alert alert-error text-sm py-2.5"):
+                with tag.div(
+                    classes="rounded-xl border border-error/30 bg-error/10 px-3.5 py-2.5 text-xs text-error"
+                ):
                     text(error_message)
 
             for field in fields:
@@ -105,31 +121,36 @@ def _render_credentials_modal(
                 is_input_required = field.required and not bool(existing_db_val)
 
                 with tag.div():
-                    with tag.div(classes="flex items-center justify-between mb-1.5"):
+                    input_id = f"gateway-field-{field.key}"
+                    with tag.div(classes="mb-1.5 flex items-center justify-between"):
                         with tag.label(
-                            classes="block text-xs font-medium text-base-content/80"
+                            classes="text-xs font-medium text-base-content/80",
+                            **{"for": input_id},
                         ):
                             text(field.label + (" *" if is_input_required else ""))
                         with tag.span(
-                            classes="font-mono text-[11px] text-base-content/50"
+                            classes="font-mono text-[11px] text-base-content/40"
                         ):
                             if existing_db_val:
-                                text(f"Saved: {masked}")
+                                text(masked)
                             elif existing_env_val:
-                                text(f".env: {masked}")
+                                text(f"env · {masked}")
                             else:
-                                text("Not configured")
+                                text("Not set")
 
                     input_attrs: dict[str, Any] = {
+                        "id": input_id,
                         "type": "password" if field.is_secret else "text",
                         "name": field.key,
                         "placeholder": (
-                            f"Leave blank to keep ({masked})"
+                            "Blank to keep current"
                             if existing_db_val
                             else field.placeholder
                         ),
-                        "autocomplete": "off",
-                        "classes": "input input-bordered w-full font-mono text-xs",
+                        "autocomplete": "new-password" if field.is_secret else "off",
+                        "data_1p_ignore": "true",
+                        "data_lpignore": "true",
+                        "classes": "input input-bordered input-sm h-10 w-full rounded-xl bg-base-100 font-mono text-xs",
                     }
                     if posted_val:
                         input_attrs["value"] = posted_val
@@ -139,22 +160,17 @@ def _render_credentials_modal(
                     with tag.input(**input_attrs):
                         pass
 
-            if has_db_creds:
-                with tag.div(classes="text-[11px] text-base-content/50"):
-                    text(
-                        "Tip: Leave any existing Backoffice key field blank to keep its current encrypted value."
-                    )
-
-        with tag.div(classes="modal-action"):
+        with tag.div(classes="modal-action mt-6 flex items-center justify-end gap-2"):
             with tag.form(method="dialog"):
-                with button(ghost=True):
+                with button(ghost=True, size="sm"):
                     text("Cancel")
             with button(
                 variant="primary",
+                size="sm",
                 type="submit",
                 form="gateway-credentials-form",
             ):
-                text("Save API Keys")
+                text("Save Keys")
 
 
 @router.get("/", name="gateways:list")
@@ -172,33 +188,34 @@ async def list_gateways(
         [("Payment Gateways", str(request.url_for("gateways:list")))],
         "gateways:list",
     ):
-        with tag.div(classes="flex flex-col gap-8"):
+        with tag.div(classes="flex flex-col gap-6"):
+            # Header
+            with tag.div(classes="flex flex-wrap items-end justify-between gap-4"):
+                with tag.div(classes="flex flex-col gap-1"):
+                    with tag.h1(classes="text-2xl font-medium tracking-tight"):
+                        text("Payment Gateways")
+                    with tag.p(classes="text-sm text-base-content/50"):
+                        text("Manage active processors and encrypted API keys.")
+                with tag.a(
+                    href=str(request.url_for("earnings:index")),
+                    classes="btn btn-sm btn-ghost border border-base-200 bg-base-100 font-normal hover:bg-base-200/60",
+                ):
+                    text("Earnings")
+                    with tag.span(classes="icon-arrow-right text-[14px] opacity-60"):
+                        pass
+
             if notice_banner is not None:
                 banner_kind, banner_text = notice_banner
                 banner_cls = (
-                    "alert alert-success text-sm"
+                    "rounded-xl border border-success/25 bg-success/10 px-4 py-2.5 text-xs text-success"
                     if banner_kind == "success"
-                    else "alert alert-error text-sm"
+                    else "rounded-xl border border-error/25 bg-error/10 px-4 py-2.5 text-xs text-error"
                 )
                 with tag.div(classes=banner_cls):
                     text(banner_text)
-            with tag.div(classes="flex flex-wrap items-center justify-between gap-4"):
-                with tag.div(classes="flex flex-col gap-1"):
-                    with tag.h1(classes="text-2xl font-medium tracking-tight"):
-                        text("Active Payment Gateways")
-                    with tag.p(classes="text-sm text-base-content/60"):
-                        text(
-                            "Add or update gateway API keys, enable/disable payment methods, and manage checkout routing."
-                        )
-                with tag.a(
-                    href=str(request.url_for("earnings:index")),
-                    classes="btn btn-sm btn-secondary",
-                ):
-                    with tag.span(classes="icon-trending-up text-[14px]"):
-                        pass
-                    text("View Commission Earnings")
 
-            with tag.div(classes="grid grid-cols-1 gap-4 lg:grid-cols-2"):
+            # Gateway Cards Grid
+            with tag.div(classes="grid grid-cols-1 gap-5 lg:grid-cols-2"):
                 for gw in gateways:
                     (
                         effective_creds,
@@ -216,244 +233,162 @@ async def list_gateways(
                     is_last_enabled = gw.is_enabled and enabled_count <= 1
                     fields = GATEWAY_CREDENTIAL_FIELDS[gw.processor]
 
+                    dot_color = (
+                        "bg-success"
+                        if gw.is_enabled and configured
+                        else "bg-warning"
+                        if configured
+                        else "bg-base-content/30"
+                    )
+                    status_text = (
+                        f"Active · {mode_label}"
+                        if gw.is_enabled
+                        else f"Off · {mode_label}"
+                    )
+
                     with tag.div(
-                        classes="card rounded-2xl border border-base-200 bg-base-100 p-6 flex flex-col justify-between gap-5"
+                        classes="flex flex-col justify-between rounded-2xl border border-base-200 bg-base-100"
                     ):
-                        with tag.div(classes="flex flex-col gap-4"):
+                        # Card Header
+                        with tag.div(classes="p-6 pb-5"):
                             with tag.div(
-                                classes="flex items-start justify-between gap-3"
+                                classes="flex items-start justify-between gap-4"
                             ):
-                                with tag.div(classes="flex flex-col gap-1"):
-                                    with tag.div(classes="flex items-center gap-2"):
-                                        with tag.span(classes="text-lg font-medium"):
-                                            text(gw.display_name)
-                                        if gw.is_default:
+                                with tag.div(classes="flex items-center gap-3.5"):
+                                    with tag.div(
+                                        classes="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-base-200 bg-base-200/40"
+                                    ):
+                                        with tag.span(
+                                            classes=f"{_gateway_icon(gw.processor)} text-[18px] text-base-content/80"
+                                        ):
+                                            pass
+                                    with tag.div(classes="flex flex-col gap-0.5"):
+                                        with tag.div(classes="flex items-center gap-2"):
                                             with tag.span(
-                                                classes="badge badge-accent badge-sm"
+                                                classes="text-base font-medium tracking-tight"
                                             ):
-                                                text("Default")
+                                                text(gw.display_name)
+                                            if gw.is_default:
+                                                with tag.span(
+                                                    classes="rounded-md bg-base-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-base-content/70"
+                                                ):
+                                                    text("Default")
+                                        with tag.span(
+                                            classes="text-xs text-base-content/50"
+                                        ):
+                                            text(
+                                                _currency_summary(
+                                                    list(gw.supported_currencies or [])
+                                                )
+                                            )
+                                _status_dot(dot_color, status_text)
+
+                        # Clean Hairline Credential Rows
+                        with tag.div(classes="border-t border-base-200 px-6"):
+                            with tag.div(classes="divide-y divide-base-200/70"):
+                                for field in fields:
+                                    raw_val = effective_creds.get(field.key)
+                                    with tag.div(
+                                        classes="flex items-center justify-between py-3 text-xs"
+                                    ):
+                                        with tag.span(classes="text-base-content/50"):
+                                            text(field.label)
                                         with tag.span(
                                             classes=(
-                                                "badge badge-success badge-sm"
-                                                if gw.is_enabled
-                                                else "badge badge-neutral badge-sm"
+                                                "font-mono text-base-content/85"
+                                                if raw_val
+                                                else "text-base-content/35"
                                             )
                                         ):
                                             text(
-                                                "Active"
-                                                if gw.is_enabled
-                                                else "Disabled"
+                                                mask_credential(
+                                                    raw_val,
+                                                    is_secret=field.is_secret,
+                                                )
+                                                if raw_val
+                                                else "—"
                                             )
-                                    with tag.p(classes="text-xs text-base-content/60"):
-                                        text(gw.description or "")
 
-                                with tag.div(
-                                    classes="flex items-center gap-1.5 shrink-0"
-                                ):
-                                    if has_db_creds:
-                                        with tag.span(
-                                            classes="badge badge-info badge-sm"
-                                        ):
-                                            text("Backoffice Keys")
-                                    with tag.span(
-                                        classes=(
-                                            "badge badge-ghost badge-sm"
-                                            if configured
-                                            else "badge badge-warning badge-sm"
-                                        )
-                                    ):
-                                        text(mode_label)
-
-                            # API Credentials summary rows
-                            with tag.div(
-                                classes="rounded-xl border border-base-200 bg-base-200/40 p-3.5 flex flex-col gap-2"
-                            ):
-                                with tag.div(
-                                    classes="flex items-center justify-between"
-                                ):
-                                    with tag.span(
-                                        classes="text-xs font-medium text-base-content/70"
-                                    ):
-                                        text("API Keys")
-                                    with tag.div(classes="flex items-center gap-1.5"):
-                                        with button(
-                                            variant="secondary",
-                                            size="xs",
-                                            hx_get=str(
-                                                request.url_for(
-                                                    "gateways:credentials_edit",
-                                                    gateway_id=gw.id,
-                                                )
-                                            ),
-                                            hx_target="#modal",
-                                        ):
-                                            with tag.span(
-                                                classes="icon-key text-[12px]"
-                                            ):
-                                                pass
-                                            text(
-                                                "Edit API Keys"
-                                                if has_db_creds
-                                                else "Add API Keys"
-                                            )
-                                        if has_db_creds:
-                                            with button(
-                                                variant="error",
-                                                size="xs",
-                                                ghost=True,
-                                                hx_post=str(
-                                                    request.url_for(
-                                                        "gateways:credentials_remove",
-                                                        gateway_id=gw.id,
-                                                    )
-                                                ),
-                                                hx_confirm=f"Remove stored Backoffice API keys for {gw.display_name}?",
-                                            ):
-                                                text("Remove")
-
-                                with tag.div(
-                                    classes="flex flex-col gap-1 border-t border-base-200 pt-2"
-                                ):
-                                    for field in fields:
-                                        raw_val = effective_creds.get(field.key)
-                                        with tag.div(
-                                            classes="flex items-center justify-between text-xs"
-                                        ):
-                                            with tag.span(
-                                                classes="text-base-content/50"
-                                            ):
-                                                text(field.label)
-                                            with tag.span(
-                                                classes=(
-                                                    "font-mono text-base-content/90"
-                                                    if raw_val
-                                                    else "text-base-content/40"
-                                                )
-                                            ):
-                                                text(
-                                                    mask_credential(
-                                                        raw_val,
-                                                        is_secret=field.is_secret,
-                                                    )
-                                                )
-
-                            # Supported Currencies
-                            with tag.div(
-                                classes="border-t border-base-200 pt-3 flex flex-col gap-2"
-                            ):
-                                with tag.span(
-                                    classes="text-xs font-medium text-base-content/50"
-                                ):
-                                    text("Supported Currencies")
-                                with tag.div(classes="flex flex-wrap gap-1.5"):
-                                    for curr in gw.supported_currencies:
-                                        with tag.span(
-                                            classes="badge badge-ghost badge-xs font-mono uppercase"
-                                        ):
-                                            text(str(curr))
-
-                            if not configured:
-                                with tag.div(
-                                    classes="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning"
-                                ):
-                                    text(
-                                        payment_gateway_service.missing_credentials_hint(
-                                            gw.processor
-                                        )
-                                    )
-
-                            last_actor = (gw.settings_metadata or {}).get(
-                                "last_toggled_by"
-                            )
-                            last_at = (gw.settings_metadata or {}).get(
-                                "last_toggled_at"
-                            )
-                            if last_actor or last_at:
-                                with tag.div(
-                                    classes="text-[11px] text-base-content/40"
-                                ):
-                                    text(
-                                        f"Last updated by {last_actor or 'admin'}"
-                                        + (f" at {last_at[:19]} UTC" if last_at else "")
-                                    )
-
-                        # Actions footer (HTMX-driven)
+                        # Actions Footer
                         with tag.div(
-                            classes="border-t border-base-200 pt-4 flex flex-wrap items-center justify-between gap-2"
+                            classes="flex flex-wrap items-center justify-between gap-2 border-t border-base-200 px-6 py-4"
                         ):
-                            toggle_url = str(
-                                request.url_for("gateways:toggle", gateway_id=gw.id)
-                            )
-                            target_enabled = "false" if gw.is_enabled else "true"
-                            is_btn_disabled = is_last_enabled or (
-                                not gw.is_enabled and not configured
-                            )
-                            btn_attrs: dict[str, Any] = {
-                                "hx_post": toggle_url,
-                                "hx_vals": f'{{"enabled": "{target_enabled}"}}',
-                            }
-                            if is_last_enabled:
-                                btn_attrs["disabled"] = True
-                                btn_attrs["title"] = (
-                                    "At least one payment gateway must stay enabled."
-                                )
-                            elif not gw.is_enabled and not configured:
-                                btn_attrs["disabled"] = True
-                                btn_attrs["title"] = (
-                                    payment_gateway_service.missing_credentials_hint(
-                                        gw.processor
-                                    )
-                                )
-                            btn_base = (
-                                "btn btn-sm btn-error btn-outline"
-                                if gw.is_enabled
-                                else "btn btn-sm btn-neutral border border-base-300 text-base-content/40"
-                                if is_btn_disabled
-                                else "btn btn-sm btn-primary"
-                            )
-                            if is_btn_disabled:
-                                btn_base += " btn-disabled cursor-not-allowed"
-                            with tag.button(
-                                type="button",
-                                classes=btn_base,
-                                **btn_attrs,
-                            ):
-                                text(
-                                    f"Disable {gw.display_name}"
-                                    if gw.is_enabled
-                                    else f"Enable {gw.display_name}"
-                                )
-
-                            if gw.is_enabled and not gw.is_default:
-                                with tag.button(
-                                    type="button",
-                                    classes="btn btn-sm btn-secondary",
-                                    hx_post=str(
+                            with tag.div(classes="flex items-center gap-2"):
+                                with button(
+                                    variant="secondary",
+                                    size="sm",
+                                    hx_get=str(
                                         request.url_for(
-                                            "gateways:set_default", gateway_id=gw.id
+                                            "gateways:credentials_edit",
+                                            gateway_id=gw.id,
                                         )
                                     ),
+                                    hx_target="#modal",
                                 ):
-                                    text("Set as Default")
+                                    text("Edit Keys" if has_db_creds else "Add Keys")
 
-            # Routing note card
-            with tag.div(
-                classes="rounded-2xl border border-base-200 bg-base-100 p-5 text-xs text-base-content/60 flex flex-col gap-1.5"
-            ):
-                with tag.span(classes="font-medium text-base-content/80"):
-                    text("How Checkout Gateway Routing Works")
-                with tag.p():
-                    text(
-                        "• API keys added in Backoffice are encrypted at rest and immediately take priority over server/.env without restarting containers."
-                    )
-                with tag.p():
-                    text(
-                        "• New one-time checkouts automatically use Razorpay for INR if Razorpay is active, or fall back to the Default active gateway for international currencies."
-                    )
-                with tag.p():
-                    text(
-                        "• Disabling a gateway hides it from new checkouts only — existing recurring subscriptions and historical orders continue unaffected."
-                    )
+                                if has_db_creds:
+                                    with button(
+                                        variant="error",
+                                        size="sm",
+                                        ghost=True,
+                                        hx_post=str(
+                                            request.url_for(
+                                                "gateways:credentials_remove",
+                                                gateway_id=gw.id,
+                                            )
+                                        ),
+                                        hx_confirm=f"Remove stored API keys for {gw.display_name}?",
+                                    ):
+                                        text("Remove")
+
+                            with tag.div(classes="flex items-center gap-2"):
+                                if gw.is_enabled and not gw.is_default:
+                                    with tag.button(
+                                        type="button",
+                                        classes="btn btn-sm btn-ghost text-xs font-normal text-base-content/70",
+                                        hx_post=str(
+                                            request.url_for(
+                                                "gateways:set_default", gateway_id=gw.id
+                                            )
+                                        ),
+                                    ):
+                                        text("Set Default")
+
+                                toggle_url = str(
+                                    request.url_for("gateways:toggle", gateway_id=gw.id)
+                                )
+                                target_enabled = "false" if gw.is_enabled else "true"
+                                is_btn_disabled = is_last_enabled or (
+                                    not gw.is_enabled and not configured
+                                )
+                                btn_attrs: dict[str, Any] = {
+                                    "hx_post": toggle_url,
+                                    "hx_vals": f'{{"enabled": "{target_enabled}"}}',
+                                }
+                                if is_last_enabled:
+                                    btn_attrs["disabled"] = True
+                                    btn_attrs["title"] = (
+                                        "At least one gateway must stay active."
+                                    )
+                                elif not gw.is_enabled and not configured:
+                                    btn_attrs["disabled"] = True
+                                    btn_attrs["title"] = "Add valid API keys first."
+
+                                btn_cls = (
+                                    "btn btn-sm border border-base-200 bg-base-100 text-error hover:border-error/30 hover:bg-error/10"
+                                    if gw.is_enabled
+                                    else "btn btn-sm btn-primary"
+                                )
+                                if is_btn_disabled:
+                                    btn_cls = "btn btn-sm btn-disabled cursor-not-allowed border border-base-200 bg-base-200/30 text-base-content/50"
+
+                                with tag.button(
+                                    type="button",
+                                    classes=btn_cls,
+                                    **btn_attrs,
+                                ):
+                                    text("Disable" if gw.is_enabled else "Enable")
 
 
 @router.get("/{gateway_id}/credentials", name="gateways:credentials_edit")
