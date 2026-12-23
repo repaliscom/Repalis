@@ -1,6 +1,6 @@
-from typing import Annotated
+from typing import Annotated, Any
 
-from pydantic import MISSING, UUID4, BaseModel, Field
+from pydantic import MISSING, UUID4, BaseModel, Discriminator, Field, Tag
 from pydantic.json_schema import SkipJsonSchema
 
 from repalis.kit.schemas import SetSchemaReference
@@ -67,4 +67,23 @@ class CheckoutConfirmStripe(
     """Confirm a checkout session using a Stripe confirmation token."""
 
 
-CheckoutConfirm = CheckoutConfirmStripe
+class CheckoutConfirmRazorpay(
+    CheckoutProductPriceUpdateMixin, schemas.CheckoutConfirmRazorpay
+):
+    """Confirm a checkout session using a completed Razorpay payment."""
+
+
+def _legacy_checkout_confirm_discriminator(v: Any) -> str:
+    if isinstance(v, dict):
+        razorpay_payment_id = v.get("razorpay_payment_id")
+    else:
+        razorpay_payment_id = getattr(v, "razorpay_payment_id", None)
+    return "razorpay" if razorpay_payment_id is not None else "stripe"
+
+
+CheckoutConfirm = Annotated[
+    Annotated[CheckoutConfirmStripe, Tag("stripe")]
+    | Annotated[CheckoutConfirmRazorpay, Tag("razorpay")],
+    Discriminator(_legacy_checkout_confirm_discriminator),
+    SetSchemaReference("CheckoutConfirm"),
+]

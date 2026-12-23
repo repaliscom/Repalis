@@ -21,6 +21,7 @@ from repalis.checkout.legacy_schemas import CheckoutProductPriceUpdateMixin
 from repalis.checkout.schemas import (
     CheckoutConfirm,
     CheckoutConfirmBase,
+    CheckoutConfirmRazorpay,
     CheckoutConfirmSharedPaymentToken,
     CheckoutConfirmStripe,
     CheckoutCreate,
@@ -37,7 +38,9 @@ from repalis.customer.repository import CustomerRepository
 from repalis.customer_meter.repository import CustomerMeterRepository
 from repalis.customer_seat.repository import CustomerSeatRepository
 from repalis.customer_seat.service import seat_service
-from repalis.customer_session.service import customer_session as customer_session_service
+from repalis.customer_session.service import (
+    customer_session as customer_session_service,
+)
 from repalis.discount.service import DiscountNotRedeemableError
 from repalis.discount.service import discount as discount_service
 from repalis.enums import PaymentProcessor, TaxBehavior
@@ -54,6 +57,12 @@ from repalis.exceptions import (
     RepalisRequestValidationError,
     ResourceNotFound,
     ValidationError,
+)
+from repalis.integrations.razorpay.service import (
+    RazorpayError,
+)
+from repalis.integrations.razorpay.service import (
+    razorpay as razorpay_service,
 )
 from repalis.integrations.stripe.service import stripe as stripe_service
 from repalis.integrations.stripe.utils import get_fingerprint
@@ -100,6 +109,7 @@ from repalis.observability.checkout_metrics import (
 )
 from repalis.order.service import order as order_service
 from repalis.organization.embed_hosts import match_origin, parse_origin
+from repalis.payment_gateway.service import payment_gateway as payment_gateway_service
 from repalis.postgres import AsyncReadSession, AsyncSession
 from repalis.posthog import posthog
 from repalis.product.custom_price import validate_custom_price_amount
@@ -133,7 +143,9 @@ from repalis.tax.tax_id import (
     to_stripe_tax_id,
     validate_tax_id,
 )
-from repalis.trial_redemption.service import trial_redemption as trial_redemption_service
+from repalis.trial_redemption.service import (
+    trial_redemption as trial_redemption_service,
+)
 from repalis.webhook.service import webhook as webhook_service
 from repalis.worker import enqueue_job
 
@@ -632,8 +644,20 @@ class CheckoutService:
         ):
             require_billing_address = True
 
+        selected_processor = await payment_gateway_service.select_gateway_for_checkout(
+            session,
+            currency=currency,
+            has_recurring=product.is_recurring,
+        )
+        enabled_gateways = await payment_gateway_service.list_gateways(
+            session, enabled_only=True
+        )
+        available_processors = [g.processor.value for g in enabled_gateways] or [
+            selected_processor.value
+        ]
+
         checkout = Checkout(
-            payment_processor=PaymentProcessor.stripe,
+            payment_processor=selected_processor,
             client_secret=generate_token(prefix=CHECKOUT_CLIENT_SECRET_PREFIX),
             amount=amount,
             currency=currency,
@@ -710,19 +734,37 @@ class CheckoutService:
             ):
                 checkout.is_business_customer = True
 
-        if checkout.payment_processor == PaymentProcessor.stripe:
+        if len(available_processors) > 1:
             checkout.payment_processor_metadata = {
                 **(checkout.payment_processor_metadata or {}),
-                "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
+                "available_payment_processors": ",".join(available_processors),
+            }
+        if checkout.payment_processor == PaymentProcessor.stripe:
+            stripe_creds = await payment_gateway_service.get_effective_credentials(
+                session, PaymentProcessor.stripe
+            )
+            checkout.payment_processor_metadata = {
+                **(checkout.payment_processor_metadata or {}),
+                "publishable_key": stripe_creds.get(
+                    "publishable_key", settings.STRIPE_PUBLISHABLE_KEY
+                ),
             }
             if checkout.customer and checkout.customer.stripe_customer_id is not None:
                 stripe_customer_session = await stripe_service.create_customer_session(
                     checkout.customer.stripe_customer_id
                 )
                 checkout.payment_processor_metadata = {
-                    **(checkout.payment_processor_metadata or {}),
+                    **checkout.payment_processor_metadata,
                     "customer_session_client_secret": stripe_customer_session.client_secret,
                 }
+        elif checkout.payment_processor == PaymentProcessor.razorpay:
+            rzp_creds = await payment_gateway_service.get_effective_credentials(
+                session, PaymentProcessor.razorpay
+            )
+            checkout.payment_processor_metadata = {
+                **(checkout.payment_processor_metadata or {}),
+                "key_id": rzp_creds.get("key_id", settings.RAZORPAY_KEY_ID),
+            }
 
         # `None` locale would opt in to browser-based language detection.
         # If people haven't opted in to this yet, we hardcode the default locale
@@ -926,6 +968,18 @@ class CheckoutService:
             except RepalisRequestValidationError:
                 pass
 
+        selected_processor = await payment_gateway_service.select_gateway_for_checkout(
+            session,
+            currency=currency,
+            has_recurring=product.is_recurring,
+        )
+        enabled_gateways = await payment_gateway_service.list_gateways(
+            session, enabled_only=True
+        )
+        available_processors = [g.processor.value for g in enabled_gateways] or [
+            selected_processor.value
+        ]
+
         checkout = Checkout(
             client_secret=generate_token(prefix=CHECKOUT_CLIENT_SECRET_PREFIX),
             amount=amount,
@@ -952,7 +1006,7 @@ class CheckoutService:
             discount=discount,
             embed_origin=embed_origin,
             customer_ip_address=ip_address,
-            payment_processor=checkout_link.payment_processor,
+            payment_processor=selected_processor,
             success_url=checkout_link.success_url,
             return_url=checkout_link.return_url,
             user_metadata=checkout_link.user_metadata,
@@ -1028,10 +1082,28 @@ class CheckoutService:
                     key: value,
                 }
 
-        if checkout.payment_processor == PaymentProcessor.stripe:
+        if len(available_processors) > 1:
             checkout.payment_processor_metadata = {
                 **(checkout.payment_processor_metadata or {}),
-                "publishable_key": settings.STRIPE_PUBLISHABLE_KEY,
+                "available_payment_processors": ",".join(available_processors),
+            }
+        if checkout.payment_processor == PaymentProcessor.stripe:
+            stripe_creds = await payment_gateway_service.get_effective_credentials(
+                session, PaymentProcessor.stripe
+            )
+            checkout.payment_processor_metadata = {
+                **(checkout.payment_processor_metadata or {}),
+                "publishable_key": stripe_creds.get(
+                    "publishable_key", settings.STRIPE_PUBLISHABLE_KEY
+                ),
+            }
+        elif checkout.payment_processor == PaymentProcessor.razorpay:
+            rzp_creds = await payment_gateway_service.get_effective_credentials(
+                session, PaymentProcessor.razorpay
+            )
+            checkout.payment_processor_metadata = {
+                **(checkout.payment_processor_metadata or {}),
+                "key_id": rzp_creds.get("key_id", settings.RAZORPAY_KEY_ID),
             }
 
         # Allow people setting locale on checkout links
@@ -1129,6 +1201,119 @@ class CheckoutService:
         return await self._confirm_inner(
             session, auth_subject, checkout, checkout_confirm
         )
+
+    async def prepare_razorpay_order(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User | Anonymous],
+        checkout: Checkout,
+        checkout_update: CheckoutUpdatePublic | None = None,
+        ip_geolocation_client: ip_geolocation.IPGeolocationClient | None = None,
+    ) -> Checkout:
+        if checkout.status != CheckoutStatus.open:
+            raise NotOpenCheckout(checkout)
+
+        if checkout_update is not None:
+            checkout = await self._update_checkout(
+                session, checkout, checkout_update, ip_geolocation_client
+            )
+
+        if checkout.payment_processor != PaymentProcessor.razorpay:
+            raise PaymentError(
+                checkout,
+                "invalid_payment_processor",
+                "This checkout session is not configured for Razorpay.",
+            )
+
+        if not await payment_gateway_service.is_processor_enabled(
+            session, PaymentProcessor.razorpay
+        ):
+            raise PaymentError(
+                checkout,
+                "payment_gateway_disabled",
+                "Razorpay gateway is currently disabled.",
+            )
+
+        try:
+            checkout = await self._update_checkout_tax(session, checkout)
+        except TaxCalculationLogicalError as e:
+            raise RepalisRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "customer_billing_address"),
+                        "msg": e.message,
+                        "input": checkout.customer_billing_address,
+                    }
+                ]
+            ) from e
+
+        errors: list[ValidationError] = []
+        for required_field in self._get_required_confirm_fields(checkout):
+            if attrgetter(checkout, required_field) is None:
+                errors.append(
+                    {
+                        "type": "missing",
+                        "loc": ("body", *required_field),
+                        "msg": "Field is required.",
+                        "input": None,
+                    }
+                )
+        if checkout.is_billing_address_required and (
+            checkout.customer_billing_address is None
+            or not checkout.customer_billing_address.has_address()
+        ):
+            errors.append(
+                {
+                    "type": "value_error",
+                    "loc": ("body", "customer_billing_address"),
+                    "msg": "Full billing address is required.",
+                    "input": checkout.customer_billing_address,
+                }
+            )
+        if errors:
+            raise RepalisRequestValidationError(errors)
+
+        if checkout.is_payment_form_required:
+            notes: dict[str, str] = {
+                "checkout_id": str(checkout.id),
+                "organization_id": str(checkout.organization_id),
+                "tax_amount": str(checkout.tax_amount or 0),
+            }
+            if checkout.customer_billing_address is not None:
+                notes["tax_country"] = checkout.customer_billing_address.country
+                if (
+                    tax_state
+                    := checkout.customer_billing_address.get_unprefixed_state()
+                ) is not None:
+                    notes["tax_state"] = tax_state
+            rzp_creds = await payment_gateway_service.get_effective_credentials(
+                session, PaymentProcessor.razorpay
+            )
+            try:
+                rzp_order = await razorpay_service.create_order(
+                    amount=checkout.total_amount,
+                    currency=checkout.currency,
+                    receipt=str(checkout.id),
+                    notes=notes,
+                    credentials=rzp_creds,
+                )
+            except RazorpayError as e:
+                raise PaymentError(
+                    checkout, e.code or "razorpay_error", e.message
+                ) from e
+
+            checkout.payment_processor_metadata = {
+                **(checkout.payment_processor_metadata or {}),
+                "key_id": rzp_creds.get("key_id", settings.RAZORPAY_KEY_ID),
+                "order_id": str(rzp_order["id"]),
+                "order_amount": str(int(rzp_order["amount"])),
+                "order_currency": str(rzp_order["currency"]).lower(),
+            }
+            session.add(checkout)
+            await session.flush()
+
+        return checkout
 
     async def _confirm_inner(
         self,
@@ -1285,7 +1470,8 @@ class CheckoutService:
             )
 
         if (
-            checkout.is_payment_form_required
+            checkout.payment_processor == PaymentProcessor.stripe
+            and checkout.is_payment_form_required
             and isinstance(checkout_confirm, CheckoutConfirmStripe)
             and checkout_confirm.confirmation_token_id is MISSING
         ):
@@ -1294,6 +1480,20 @@ class CheckoutService:
                     "type": "missing",
                     "loc": ("body", "confirmation_token_id"),
                     "msg": "Confirmation token is required.",
+                    "input": None,
+                }
+            )
+
+        if (
+            checkout.payment_processor == PaymentProcessor.razorpay
+            and checkout.is_payment_form_required
+            and not isinstance(checkout_confirm, CheckoutConfirmRazorpay)
+        ):
+            errors.append(
+                {
+                    "type": "missing",
+                    "loc": ("body", "razorpay_payment_id"),
+                    "msg": "Razorpay payment verification details are required.",
                     "input": None,
                 }
             )
@@ -1308,6 +1508,7 @@ class CheckoutService:
         ):
             self._validate_shared_payment_token(checkout)
 
+        pending_razorpay_payment: dict[str, typing.Any] | None = None
         if checkout.payment_processor == PaymentProcessor.stripe:
             async with self._create_or_update_customer(
                 session, auth_subject, checkout
@@ -1433,6 +1634,9 @@ class CheckoutService:
                                     "agent_channel": "shared_payment_token",
                                 }
                             else:
+                                assert isinstance(
+                                    checkout_confirm, CheckoutConfirmStripe
+                                )
                                 assert (
                                     checkout_confirm.confirmation_token_id
                                     is not MISSING
@@ -1483,6 +1687,111 @@ class CheckoutService:
                             "intent_status": intent.status,
                         }
 
+        elif checkout.payment_processor == PaymentProcessor.razorpay:
+            async with self._create_or_update_customer(
+                session, auth_subject, checkout
+            ) as (customer, generate_customer_session):
+                checkout.customer = customer
+
+                if (
+                    checkout.discount is not None
+                    and checkout.discount.max_redemptions_per_customer is not None
+                ):
+                    customer_repository = CustomerRepository.from_session(session)
+                    await customer_repository.get_by_id(customer.id, for_update=True)
+
+                    if await discount_service.check_per_customer_limit_reached(
+                        session,
+                        checkout.discount,
+                        checkout=checkout,
+                        customer=customer,
+                        payment_method_fingerprint=None,
+                    ):
+                        raise DiscountRedemptionLimitReached(checkout)
+
+                if (
+                    checkout.trial_end is not None
+                    and checkout.organization.prevent_trial_abuse
+                    and await trial_redemption_service.check_trial_already_redeemed(
+                        session,
+                        checkout.organization,
+                        customer_email=customer.email,
+                        customer_id=customer.id,
+                        payment_method_fingerprint=None,
+                    )
+                ):
+                    raise TrialAlreadyRedeemed(checkout)
+
+                if checkout.is_payment_form_required:
+                    assert isinstance(checkout_confirm, CheckoutConfirmRazorpay)
+                    expected_order_id = checkout.payment_processor_metadata.get(
+                        "order_id"
+                    )
+                    if (
+                        expected_order_id is not None
+                        and checkout_confirm.razorpay_order_id != expected_order_id
+                    ):
+                        raise PaymentError(
+                            checkout,
+                            "razorpay_order_mismatch",
+                            "Razorpay order does not match this checkout session.",
+                        )
+                    rzp_creds = await payment_gateway_service.get_effective_credentials(
+                        session, PaymentProcessor.razorpay
+                    )
+                    if not razorpay_service.verify_payment_signature(
+                        razorpay_order_id=checkout_confirm.razorpay_order_id,
+                        razorpay_payment_id=checkout_confirm.razorpay_payment_id,
+                        razorpay_signature=checkout_confirm.razorpay_signature,
+                        credentials=rzp_creds,
+                    ):
+                        raise PaymentError(
+                            checkout,
+                            "razorpay_signature_error",
+                            "Invalid Razorpay payment signature.",
+                        )
+                    try:
+                        rzp_payment = await razorpay_service.get_payment(
+                            checkout_confirm.razorpay_payment_id,
+                            credentials=rzp_creds,
+                        )
+                    except RazorpayError as e:
+                        raise PaymentError(
+                            checkout, e.code or "razorpay_error", e.message
+                        ) from e
+
+                    rzp_status = str(rzp_payment.get("status", "")).lower()
+                    if rzp_status not in {"captured", "authorized"}:
+                        raise PaymentError(
+                            checkout,
+                            "razorpay_payment_incomplete",
+                            f"Payment status is '{rzp_status}', expected captured payment.",
+                        )
+
+                    rzp_notes = {
+                        **(rzp_payment.get("notes") or {}),
+                        "checkout_id": str(checkout.id),
+                        "organization_id": str(checkout.organization_id),
+                        "tax_amount": str(checkout.tax_amount or 0),
+                    }
+                    if checkout.customer_billing_address is not None:
+                        rzp_notes["tax_country"] = (
+                            checkout.customer_billing_address.country
+                        )
+                        if (
+                            tax_state
+                            := checkout.customer_billing_address.get_unprefixed_state()
+                        ) is not None:
+                            rzp_notes["tax_state"] = tax_state
+                    rzp_payment["notes"] = rzp_notes
+                    pending_razorpay_payment = rzp_payment
+                    checkout.payment_processor_metadata = {
+                        **(checkout.payment_processor_metadata or {}),
+                        "payment_id": checkout_confirm.razorpay_payment_id,
+                        "order_id": checkout_confirm.razorpay_order_id,
+                        "payment_status": rzp_status,
+                    }
+
         else:
             raise NotImplementedError()
 
@@ -1493,6 +1802,13 @@ class CheckoutService:
         session.add(checkout)
 
         await self._after_checkout_updated(session, checkout)
+
+        if pending_razorpay_payment is not None:
+            from repalis.integrations.razorpay import payment as razorpay_payment
+
+            await razorpay_payment.handle_success(
+                session, pending_razorpay_payment, checkout=checkout
+            )
 
         assert checkout.customer is not None
         if generate_customer_session:
@@ -1754,6 +2070,8 @@ class CheckoutService:
 
             if intent.status != "canceled":
                 return checkout
+        elif checkout.payment_processor == PaymentProcessor.razorpay:
+            pass
         else:
             raise NotImplementedError()
 
@@ -2754,7 +3072,48 @@ class CheckoutService:
             "customer_billing_address",
             "customer_tax_id",
             "custom_field_data",
+            "payment_processor",
         }
+
+        if (
+            isinstance(checkout_update, CheckoutUpdatePublic)
+            and checkout_update.payment_processor is not MISSING
+            and checkout_update.payment_processor != checkout.payment_processor
+        ):
+            requested_proc = checkout_update.payment_processor
+            if not await payment_gateway_service.is_processor_enabled(
+                session, requested_proc
+            ):
+                raise RepalisRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "payment_processor"),
+                            "msg": f"Payment gateway '{requested_proc.value}' is not enabled.",
+                            "input": requested_proc,
+                        }
+                    ]
+                )
+            checkout.payment_processor = requested_proc
+            enabled_gateways = await payment_gateway_service.list_gateways(
+                session, enabled_only=True
+            )
+            available_list = [g.processor.value for g in enabled_gateways] or [
+                requested_proc.value
+            ]
+            base_meta: dict[str, str] = {}
+            if len(available_list) > 1:
+                base_meta["available_payment_processors"] = ",".join(available_list)
+            req_creds = await payment_gateway_service.get_effective_credentials(
+                session, requested_proc
+            )
+            if requested_proc == PaymentProcessor.stripe:
+                base_meta["publishable_key"] = req_creds.get(
+                    "publishable_key", settings.STRIPE_PUBLISHABLE_KEY
+                )
+            elif requested_proc == PaymentProcessor.razorpay:
+                base_meta["key_id"] = req_creds.get("key_id", settings.RAZORPAY_KEY_ID)
+            checkout.payment_processor_metadata = base_meta
 
         if checkout.customer_id is not None:
             exclude.add("customer_email")
@@ -2894,6 +3253,20 @@ class CheckoutService:
             checkout.tax_processor_id = None
             return checkout
 
+        if checkout.payment_processor == PaymentProcessor.razorpay:
+            stripe_creds = await payment_gateway_service.get_effective_credentials(
+                session, PaymentProcessor.stripe
+            )
+            if not payment_gateway_service.is_configured_with_creds(
+                PaymentProcessor.stripe, stripe_creds
+            ):
+                checkout.tax_processor = None
+                checkout.tax_amount = 0
+                checkout.tax_behavior = TaxBehavior.exclusive
+                checkout.tax_processor_id = None
+                checkout.tax_breakdown = None
+                return checkout
+
         if checkout.customer_billing_address is not None:
             try:
                 (
@@ -2967,6 +3340,11 @@ class CheckoutService:
             currencies.append(country_currency)
 
         currencies.append(organization.default_presentment_currency)
+
+        for price in product.prices:
+            if price.price_currency not in currencies:
+                currencies.append(price.price_currency)
+
         return currencies
 
     async def _update_ip_country(
@@ -3443,40 +3821,47 @@ class CheckoutService:
 
         stripe_customer_id = customer.stripe_customer_id
         customer_name = checkout.customer_billing_name or checkout.customer_name
-        if stripe_customer_id is None:
-            create_params: CustomerCreateParams = {}
-            if customer.email is not None:
-                create_params["email"] = customer.email
-            if customer_name is not None:
-                create_params["name"] = customer_name
-            if checkout.customer_billing_address is not None:
-                create_params["address"] = checkout.customer_billing_address.to_dict()  # type: ignore
-            if checkout.customer_tax_id is not None:
-                try:
-                    create_params["tax_id_data"] = [
-                        to_stripe_tax_id(checkout.customer_tax_id)
-                    ]
-                except IncompatibleTaxIDFormat:
-                    pass
-            stripe_customer = await stripe_service.create_customer(**create_params)
-            stripe_customer_id = stripe_customer.id
-        else:
-            update_params: CustomerModifyParams = {}
-            if customer.email is not None:
-                update_params["email"] = customer.email
-            if customer_name is not None:
-                update_params["name"] = customer_name
-            if checkout.customer_billing_address is not None:
-                update_params["address"] = checkout.customer_billing_address.to_dict()  # type: ignore
-            tax_id: CustomerCreateParamsTaxIdDatum | None = None
-            if checkout.customer_tax_id is not None:
-                try:
-                    tax_id = to_stripe_tax_id(checkout.customer_tax_id)
-                except IncompatibleTaxIDFormat:
-                    pass
-            await stripe_service.update_customer(
-                stripe_customer_id, tax_id=tax_id, **update_params
-            )
+        if checkout.payment_processor == PaymentProcessor.stripe:
+            if stripe_customer_id is None:
+                create_params: CustomerCreateParams = {}
+                if customer.email is not None:
+                    create_params["email"] = customer.email
+                if customer_name is not None:
+                    create_params["name"] = customer_name
+                if checkout.customer_billing_address is not None:
+                    create_params["address"] = typing.cast(
+                        typing.Any,
+                        checkout.customer_billing_address.to_dict(),
+                    )
+                if checkout.customer_tax_id is not None:
+                    try:
+                        create_params["tax_id_data"] = [
+                            to_stripe_tax_id(checkout.customer_tax_id)
+                        ]
+                    except IncompatibleTaxIDFormat:
+                        pass
+                stripe_customer = await stripe_service.create_customer(**create_params)
+                stripe_customer_id = stripe_customer.id
+            else:
+                update_params: CustomerModifyParams = {}
+                if customer.email is not None:
+                    update_params["email"] = customer.email
+                if customer_name is not None:
+                    update_params["name"] = customer_name
+                if checkout.customer_billing_address is not None:
+                    update_params["address"] = typing.cast(
+                        typing.Any,
+                        checkout.customer_billing_address.to_dict(),
+                    )
+                tax_id: CustomerCreateParamsTaxIdDatum | None = None
+                if checkout.customer_tax_id is not None:
+                    try:
+                        tax_id = to_stripe_tax_id(checkout.customer_tax_id)
+                    except IncompatibleTaxIDFormat:
+                        pass
+                await stripe_service.update_customer(
+                    stripe_customer_id, tax_id=tax_id, **update_params
+                )
 
         # Populate customer.name when it's not already set, even for existing
         # customers (linked via customer_id or matched by email). We only avoid

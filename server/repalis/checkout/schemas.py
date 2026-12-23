@@ -520,6 +520,10 @@ class CheckoutUpdate(
 class CheckoutUpdatePublic(CheckoutUpdateBase):
     """Update an existing checkout session using the client secret."""
 
+    payment_processor: Omissible[PaymentProcessor] = Field(
+        default=MISSING,
+        description="Switch to a different enabled payment processor before confirming.",
+    )
     payment_method_type: Omissible[PaymentMethodTypeInput] = MISSING
     discount_code: Omissible[Annotated[str, StripValidator] | None] = Field(
         default=MISSING, description="Discount code to apply to the checkout."
@@ -564,17 +568,38 @@ class CheckoutConfirmSharedPaymentToken(CheckoutConfirmBase):
     confirmation_token_id: SkipJsonSchema[None] = None
 
 
+class CheckoutConfirmRazorpay(CheckoutConfirmBase):
+    """Confirm a checkout session using a completed Razorpay payment."""
+
+    razorpay_order_id: str = Field(
+        description="ID of the Razorpay Order prepared for this checkout (`order_...`)."
+    )
+    razorpay_payment_id: str = Field(
+        description="ID of the captured Razorpay payment (`pay_...`)."
+    )
+    razorpay_signature: str = Field(
+        description="HMAC-SHA256 signature proving payment completion."
+    )
+
+
 def get_checkout_confirm_discriminator_value(v: Any) -> str:
     if isinstance(v, dict):
         shared_payment_token_id = v.get("shared_payment_token_id")
+        razorpay_payment_id = v.get("razorpay_payment_id")
     else:
         shared_payment_token_id = getattr(v, "shared_payment_token_id", None)
-    return "shared_payment_token" if shared_payment_token_id is not None else "stripe"
+        razorpay_payment_id = getattr(v, "razorpay_payment_id", None)
+    if razorpay_payment_id is not None:
+        return "razorpay"
+    if shared_payment_token_id is not None:
+        return "shared_payment_token"
+    return "stripe"
 
 
 CheckoutConfirm = Annotated[
     Annotated[CheckoutConfirmStripe, Tag("stripe")]
-    | Annotated[CheckoutConfirmSharedPaymentToken, Tag("shared_payment_token")],
+    | Annotated[CheckoutConfirmSharedPaymentToken, Tag("shared_payment_token")]
+    | Annotated[CheckoutConfirmRazorpay, Tag("razorpay")],
     Discriminator(get_checkout_confirm_discriminator_value),
     SetSchemaReference("CheckoutConfirm"),
 ]

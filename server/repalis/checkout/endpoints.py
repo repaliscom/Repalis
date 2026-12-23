@@ -468,6 +468,42 @@ async def client_cancel_payment(
 
 
 @inner_router.post(
+    "/client/{client_secret}/razorpay-order",
+    response_model=CheckoutPublic,
+    summary="Prepare Razorpay Order for Checkout Session",
+    responses={
+        200: {
+            "description": "Razorpay order created and attached to checkout metadata."
+        },
+        400: CheckoutPaymentError,
+        404: CheckoutNotFound,
+        403: CheckoutForbiddenError,
+        409: CheckoutLockedError,
+        410: CheckoutExpired,
+    },
+    tags=[APITag.private],
+)
+async def client_prepare_razorpay_order(
+    client_secret: CheckoutClientSecret,
+    auth_subject: auth.CheckoutWeb,
+    ip_geolocation_client: ip_geolocation.IPGeolocationClient,
+    checkout_update: CheckoutUpdatePublic | None = None,
+    session: AsyncSession = Depends(get_db_session),
+) -> Checkout:
+    """Create or refresh a Razorpay Order for an open Razorpay checkout session."""
+    checkout = await checkout_service.get_by_client_secret(
+        session, client_secret, for_update=True
+    )
+    return await checkout_service.prepare_razorpay_order(
+        session,
+        auth_subject,
+        checkout,
+        checkout_update,
+        ip_geolocation_client,
+    )
+
+
+@inner_router.post(
     "/client/{client_secret}/opened",
     response_model=CheckoutPublic,
     summary="Mark Checkout Session as Opened",
