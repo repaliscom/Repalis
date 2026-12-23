@@ -236,11 +236,34 @@ class OverviewSection(ChecklistMixin):
                                     )
                                 )
                 else:
-                    with tag.div(classes="flex items-center justify-between mb-4"):
-                        with tag.h2(classes="text-lg font-bold"):
-                            text("Organization Review")
-                    with tag.p(classes="text-sm text-base-content/60 mb-4"):
-                        text("No agent review yet")
+                    with tag.div(
+                        classes="flex flex-wrap items-center justify-between gap-3"
+                    ):
+                        with tag.div(classes="flex items-center gap-3"):
+                            with tag.div(
+                                classes="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-base-200 bg-base-200/40"
+                            ):
+                                with tag.span(
+                                    classes="icon-sparkles text-[15px] text-base-content/70"
+                                ):
+                                    pass
+                            with tag.div(classes="flex flex-col"):
+                                with tag.span(classes="text-sm font-medium"):
+                                    text("AI Review")
+                                with tag.span(classes="text-xs text-base-content/50"):
+                                    text("No automated review run yet")
+                        with tag.button(
+                            type="button",
+                            classes="btn btn-sm btn-ghost h-8 rounded-lg border border-base-200 bg-base-100 px-3 text-xs font-normal text-base-content/80 hover:bg-base-200/60",
+                            hx_post=str(
+                                request.url_for(
+                                    "organizations:run_review_agent",
+                                    organization_id=self.org.id,
+                                )
+                            ),
+                            hx_confirm="Run organization review agent?",
+                        ):
+                            text("Run Review")
 
                 render_risk_signals_block(self.risk_signals)
 
@@ -418,63 +441,76 @@ class OverviewSection(ChecklistMixin):
     def payment_card(
         self, payment_stats: dict[str, int | float] | None = None
     ) -> Generator[None]:
-        """Render payment statistics card with health-rate metrics."""
+        """Render payment statistics card with KPI tiles and health rates."""
 
         with card(bordered=True):
-            # Header with info tooltip
-            with tag.div(classes="flex items-center justify-between mb-4"):
-                with tag.h2(classes="text-lg font-bold"):
+            with tag.div(classes="mb-5 flex items-center justify-between"):
+                with tag.h2(classes="text-sm font-medium"):
                     text("Payment Metrics")
                 with tag.div(
                     classes="tooltip tooltip-left before:whitespace-pre-line before:text-left before:max-w-xs",
                     data_tip=thresholds_for_prompt(),
                 ):
                     with tag.span(
-                        classes="badge badge-ghost badge-sm cursor-help text-base-content/40"
+                        classes="cursor-help rounded-md border border-base-200 px-2 py-0.5 text-[11px] text-base-content/50 hover:text-base-content"
                     ):
-                        text("thresholds")
+                        text("Thresholds")
 
             if not payment_stats:
-                with tag.p(classes="text-base-content/60"):
+                with tag.p(classes="text-xs text-base-content/50"):
                     text("No payment data available.")
             else:
-                with tag.div(classes="space-y-0"):
-                    # Summary line items
-                    self._payment_line(
-                        "Total Payments",
-                        str(payment_stats.get("payment_count", 0)),
-                    )
-                    self._payment_line(
-                        "Total Amount",
-                        f"${payment_stats.get('total_amount', 0) / 100:,.2f}",
-                    )
-                    self._payment_line(
-                        "Total Net Amount",
-                        f"${payment_stats.get('total_net_amount', 0) / 100:,.2f}",
-                    )
-                    self._payment_line(
+                # 2x2 Executive KPI Tiles
+                kpis = [
+                    (
                         "Current Balance",
                         f"${payment_stats.get('account_balance', 0) / 100:,.2f}",
-                    )
-                    self._payment_line(
-                        "Held Payouts",
-                        str(payment_stats.get("held_payout_count", 0)),
-                    )
-                    self._payment_line(
-                        "Held Payouts Amount",
-                        f"${payment_stats.get('held_payout_amount', 0) / 100:,.2f}",
-                    )
+                    ),
+                    (
+                        "Total Volume",
+                        f"${payment_stats.get('total_amount', 0) / 100:,.2f}",
+                    ),
+                    (
+                        "Net Amount",
+                        f"${payment_stats.get('total_net_amount', 0) / 100:,.2f}",
+                    ),
+                    (
+                        "Payments",
+                        str(payment_stats.get("payment_count", 0)),
+                    ),
+                ]
+                with tag.div(classes="mb-5 grid grid-cols-2 gap-3"):
+                    for kpi_label, kpi_val in kpis:
+                        with tag.div(
+                            classes="rounded-xl border border-base-200/70 bg-base-200/20 px-3.5 py-3"
+                        ):
+                            with tag.div(
+                                classes="text-[11px] text-base-content/50 mb-1"
+                            ):
+                                text(kpi_label)
+                            with tag.div(
+                                classes="font-mono text-base font-medium tracking-tight tabular-nums"
+                            ):
+                                text(kpi_val)
+
+                with tag.div(classes="divide-y divide-base-200/60"):
+                    held_count = int(payment_stats.get("held_payout_count", 0))
+                    held_amount = int(payment_stats.get("held_payout_amount", 0))
+                    if held_count > 0 or held_amount > 0:
+                        self._payment_line(
+                            "Held Payouts",
+                            f"${held_amount / 100:,.2f}",
+                            variant="warning",
+                            detail=f"{held_count} held",
+                        )
+
                     next_review_threshold = payment_stats.get("next_review_threshold")
                     if next_review_threshold:
                         self._payment_line(
-                            "Next Review",
+                            "Next Review Threshold",
                             f"${next_review_threshold / 100:,.0f}",
                         )
 
-                    # Divider before rate metrics
-                    tag.div(classes="border-b border-base-300 my-1")
-
-                    # Rate metrics
                     auth_rate = payment_stats.get("auth_rate", 100)
                     failed_count = payment_stats.get("failed_count", 0)
                     self._payment_line(
@@ -503,7 +539,7 @@ class OverviewSection(ChecklistMixin):
                     self._payment_line(
                         "ChargebackStop",
                         str(payment_stats.get("chargeback_stop_count", 0)),
-                        detail="prevented / early warning",
+                        detail="prevented",
                     )
 
                     chargeback_rate = payment_stats.get("chargeback_rate", 0)
@@ -516,11 +552,8 @@ class OverviewSection(ChecklistMixin):
                         detail=f"{payment_stats.get('chargeback_count', 0)} lost · ${payment_stats.get('chargeback_amount', 0) / 100:,.2f}",
                     )
 
-                    # Risk scores
                     risk_scores_count = payment_stats.get("risk_scores_count", 0)
                     if risk_scores_count > 0:
-                        tag.div(classes="border-b border-base-300 my-1")
-
                         p50_risk = payment_stats.get("p50_risk", 0)
                         p90_risk = payment_stats.get("p90_risk", 0)
                         self._payment_line(
@@ -546,29 +579,35 @@ class OverviewSection(ChecklistMixin):
         variant: Variant = "default",
         detail: str | None = None,
     ) -> None:
-        """Render a single compact metric line with background tint for alerts."""
+        """Render a single compact metric line with subtle alert tint."""
         row_bg: dict[Variant, str] = {
             "default": "",
             "success": "",
-            "warning": "bg-warning/5",
-            "error": "bg-error/10",
+            "warning": "bg-warning/5 px-2 -mx-2 rounded-lg",
+            "error": "bg-error/10 px-2 -mx-2 rounded-lg",
             "info": "",
         }
 
         with tag.div(
-            classes=f"flex items-center justify-between py-1.5 px-1 rounded {row_bg[variant]}"
+            classes=f"flex items-center justify-between py-2.5 text-xs {row_bg[variant]}"
         ):
-            # Left: label + detail
             with tag.div(classes="flex items-center gap-2 min-w-0"):
-                with tag.span(classes="text-sm truncate"):
+                with tag.span(classes="text-base-content/70 truncate"):
                     text(label)
                 if detail:
-                    with tag.span(classes="text-xs text-base-content/50 truncate"):
+                    with tag.span(
+                        classes="text-[11px] text-base-content/40 truncate"
+                    ):
                         text(detail)
 
-            # Right: value
-            weight = "font-bold" if variant != "default" else "font-semibold"
-            with tag.span(classes=f"font-mono text-sm {weight}"):
+            val_color = (
+                "text-error font-medium"
+                if variant == "error"
+                else "text-warning font-medium"
+                if variant == "warning"
+                else "text-base-content/90 font-medium"
+            )
+            with tag.span(classes=f"font-mono tabular-nums {val_color}"):
                 text(value)
 
     # ------------------------------------------------------------------
@@ -579,42 +618,45 @@ class OverviewSection(ChecklistMixin):
     def setup_checklist_card(
         self, request: Request, setup_data: dict[str, int | bool] | None = None
     ) -> Generator[None]:
-        """Merged setup status + account checklist + reply template."""
+        """Merged setup mini-grid + clean account checklist."""
         with card(bordered=True):
-            with tag.h2(classes="text-lg font-bold mb-4"):
+            with tag.h2(classes="text-sm font-medium mb-4"):
                 text("Setup & Checklist")
 
-            # --- Setup Status section ---
             if not setup_data:
-                with tag.p(classes="text-base-content/60 mb-4"):
+                with tag.p(classes="text-xs text-base-content/50 mb-4"):
                     text("Setup metrics not available.")
             else:
-                with tag.div(classes="space-y-2"):
-                    payment_ready = setup_data.get("payment_ready", False)
+                payment_ready = bool(setup_data.get("payment_ready", False))
+                metrics = [
+                    ("Payments", "Ready" if payment_ready else "Not ready"),
+                    ("Products", str(setup_data.get("products_count", 0))),
+                    ("Checkouts", str(setup_data.get("checkout_links_count", 0))),
+                    (
+                        "Benefits",
+                        f"{setup_data.get('enabled_benefits_count', 0)}/{setup_data.get('benefits_count', 0)}",
+                    ),
+                    ("Webhooks", str(setup_data.get("webhooks_count", 0))),
+                    ("API Keys", str(setup_data.get("api_keys_count", 0))),
+                ]
 
-                    metrics = [
-                        ("Payment Ready", "Yes" if payment_ready else "No"),
-                        ("Checkout Links", setup_data.get("checkout_links_count", 0)),
-                        ("Webhooks", setup_data.get("webhooks_count", 0)),
-                        ("API Keys", setup_data.get("api_keys_count", 0)),
-                        ("Products", setup_data.get("products_count", 0)),
-                        ("Benefits", setup_data.get("benefits_count", 0)),
-                        (
-                            "Enabled Benefits",
-                            setup_data.get("enabled_benefits_count", 0),
-                        ),
-                    ]
-
+                with tag.div(classes="grid grid-cols-3 gap-2.5"):
                     for label, value in metrics:
                         with tag.div(
-                            classes="flex items-center justify-between py-1.5 border-b border-base-200"
+                            classes="rounded-xl border border-base-200/70 bg-base-200/20 px-3 py-2.5"
                         ):
-                            with tag.span(classes="text-sm"):
+                            with tag.div(
+                                classes="text-[11px] text-base-content/45 mb-0.5"
+                            ):
                                 text(label)
-                            with tag.span(classes="font-mono text-sm font-semibold"):
-                                text(str(value))
+                            val_cls = (
+                                "text-success font-medium"
+                                if label == "Payments" and payment_ready
+                                else "text-base-content/90 font-medium"
+                            )
+                            with tag.div(classes=f"font-mono text-xs {val_cls}"):
+                                text(value)
 
-            # --- Checklist section ---
             self._render_checklist(request)
 
             yield
@@ -627,13 +669,12 @@ class OverviewSection(ChecklistMixin):
     def organization_profile_card(self, request: Request) -> Generator[None]:
         """Org profile: website, details, social links."""
         with card(bordered=True):
-            with tag.div(classes="flex items-center justify-between mb-4"):
-                with tag.h2(classes="text-lg font-bold"):
-                    text("Organization Profile")
-                with button(
-                    variant="secondary",
-                    size="sm",
-                    ghost=True,
+            with tag.div(classes="mb-4 flex items-center justify-between"):
+                with tag.h2(classes="text-sm font-medium"):
+                    text("Profile")
+                with tag.button(
+                    type="button",
+                    classes="text-xs text-base-content/55 hover:text-base-content transition-colors cursor-pointer",
                     hx_get=str(
                         request.url_for(
                             "organizations:edit_details",
@@ -646,97 +687,88 @@ class OverviewSection(ChecklistMixin):
 
             has_content = False
 
-            # Website
             if self.org.website:
                 has_content = True
                 with tag.div(classes="mb-4"):
-                    with tag.div(classes="text-sm font-semibold mb-2"):
+                    with tag.div(
+                        classes="text-[11px] uppercase tracking-wider text-base-content/45 mb-1"
+                    ):
                         text("Website")
-                    with tag.div(classes="text-sm text-base-content/80"):
-                        with tag.a(
-                            href=str(self.org.website),
-                            target="_blank",
-                            rel="noopener noreferrer",
-                            classes="link link-primary",
-                        ):
-                            text(str(self.org.website))
+                    with tag.a(
+                        href=str(self.org.website),
+                        target="_blank",
+                        rel="noopener noreferrer",
+                        classes="text-xs text-base-content/90 hover:underline break-all",
+                    ):
+                        text(str(self.org.website))
 
-            # Details: about, product description, intended use
             if hasattr(self.org, "details") and self.org.details:
                 details = self.org.details
 
-                if details.get("about"):
-                    has_content = True
-                    with tag.div(classes="mb-4"):
-                        with tag.div(classes="text-sm font-semibold mb-2"):
-                            text("About")
-                        with tag.div(
-                            classes="text-sm text-base-content/80 whitespace-pre-wrap"
-                        ):
-                            text(details["about"])
+                for key, label in (
+                    ("about", "About"),
+                    ("product_description", "Product Description"),
+                    ("intended_use", "Intended Use"),
+                ):
+                    if details.get(key):
+                        has_content = True
+                        with tag.div(classes="mb-4 last:mb-0"):
+                            with tag.div(
+                                classes="text-[11px] uppercase tracking-wider text-base-content/45 mb-1"
+                            ):
+                                text(label)
+                            with tag.div(
+                                classes="text-xs leading-relaxed text-base-content/80 whitespace-pre-wrap"
+                            ):
+                                text(details[key])
 
-                if details.get("product_description"):
-                    has_content = True
-                    with tag.div(classes="mb-4"):
-                        with tag.div(classes="text-sm font-semibold mb-2"):
-                            text("Product Description")
-                        with tag.div(
-                            classes="text-sm text-base-content/80 whitespace-pre-wrap"
-                        ):
-                            text(details["product_description"])
-
-                if details.get("intended_use"):
-                    has_content = True
-                    with tag.div(classes="mb-4"):
-                        with tag.div(classes="text-sm font-semibold mb-2"):
-                            text("Intended Use")
-                        with tag.div(
-                            classes="text-sm text-base-content/80 whitespace-pre-wrap"
-                        ):
-                            text(details["intended_use"])
-
-            # Social media links
             socials = self.org.socials or []
             if socials:
                 has_content = True
                 with tag.div(
-                    classes="pt-4 mt-4 border-t border-base-200" if has_content else ""
+                    classes="pt-3.5 mt-3.5 border-t border-base-200/70"
+                    if has_content
+                    else ""
                 ):
-                    with tag.div(classes="text-sm font-semibold mb-3"):
-                        text("Social Media Links")
-                    with tag.div(classes="space-y-2"):
+                    with tag.div(
+                        classes="text-[11px] uppercase tracking-wider text-base-content/45 mb-2"
+                    ):
+                        text("Socials")
+                    with tag.div(classes="divide-y divide-base-200/60"):
                         for social in socials:
                             platform = social.get("platform", "").title()
                             url = social.get("url", "")
                             if platform and url:
                                 with tag.div(
-                                    classes="flex items-center justify-between py-1.5"
+                                    classes="flex items-center justify-between py-2 text-xs"
                                 ):
                                     with tag.span(
-                                        classes="text-sm font-medium capitalize"
+                                        classes="text-base-content/60 capitalize"
                                     ):
                                         text(platform)
                                     with tag.a(
                                         href=url,
                                         target="_blank",
                                         rel="noopener noreferrer",
-                                        classes="text-sm link link-primary truncate max-w-xs",
+                                        classes="font-mono text-base-content/85 hover:underline truncate max-w-[200px]",
                                     ):
                                         text(url)
 
             if not has_content and not socials:
-                with tag.p(classes="text-sm text-base-content/60"):
-                    text("No profile information available.")
+                with tag.p(classes="text-xs text-base-content/45"):
+                    text("No profile information yet.")
 
             yield
 
     def _render_checklist(self, request: Request) -> None:
         """Render the account checklist rows."""
-        with tag.div(classes="pt-4 mt-4 border-t border-base-200"):
-            with tag.h3(classes="text-sm font-bold mb-3"):
+        with tag.div(classes="pt-5 mt-5 border-t border-base-200/70"):
+            with tag.h3(
+                classes="text-[11px] font-medium uppercase tracking-wider text-base-content/45 mb-2"
+            ):
                 text("Account Checklist")
 
-            with tag.div(classes="space-y-3"):
+            with tag.div():
                 render_checklist_row(
                     "Support Email",
                     self.has_email,
@@ -787,16 +819,16 @@ class OverviewSection(ChecklistMixin):
                     dot_class = "bg-error"
 
                 with tag.div(
-                    classes="flex items-center justify-between py-2 border-b border-base-200"
+                    classes="flex items-center justify-between py-2.5 border-b border-base-200/60 text-xs"
                 ):
                     with tag.div(classes="flex items-center gap-2"):
                         with tag.span(
-                            classes=f"w-2.5 h-2.5 rounded-full {dot_class} inline-block"
+                            classes=f"h-1.5 w-1.5 rounded-full {dot_class} inline-block"
                         ):
                             pass
-                        with tag.span(classes="text-sm font-medium"):
+                        with tag.span(classes="text-base-content/75"):
                             text("Test Sales")
-                    with tag.span(classes="text-sm"):
+                    with tag.span(classes="font-mono text-base-content/85"):
                         text(
                             f"{self.orders_count} order{'s' if self.orders_count != 1 else ''}"
                         )
@@ -871,16 +903,16 @@ class OverviewSection(ChecklistMixin):
             value = f"{value} — {disabled_reason}"
 
         with tag.div(
-            classes="flex items-center justify-between py-2 border-b border-base-200"
+            classes="flex items-center justify-between py-2.5 border-b border-base-200/60 text-xs"
         ):
             with tag.div(classes="flex items-center gap-2"):
                 with tag.span(
-                    classes=f"w-2.5 h-2.5 rounded-full {dot_class} inline-block"
+                    classes=f"h-1.5 w-1.5 rounded-full {dot_class} inline-block"
                 ):
                     pass
-                with tag.span(classes="text-sm font-medium"):
+                with tag.span(classes="text-base-content/75"):
                     text("Payout Account")
-            with tag.span(classes="text-sm"):
+            with tag.span(classes="font-mono text-base-content/85"):
                 text(value)
 
     def _render_shared_payout_account_row(self, request: Request) -> None:
@@ -948,14 +980,15 @@ class OverviewSection(ChecklistMixin):
             with self.organization_review_card(request):
                 pass
 
-            with tag.div(classes="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start"):
-                with tag.div(classes="space-y-5 min-w-0"):
+            with tag.div(classes="grid grid-cols-1 xl:grid-cols-2 gap-5 items-stretch"):
+                with tag.div(classes="min-w-0"):
                     lazy_card(title="Payment Metrics", url=payment_metrics_url)
 
-                with tag.div(classes="space-y-5 min-w-0"):
+                with tag.div(classes="min-w-0"):
                     lazy_card(title="Setup & Checklist", url=setup_checklist_url)
-                    with self.organization_profile_card(request):
-                        pass
+
+            with self.organization_profile_card(request):
+                pass
 
             yield
 

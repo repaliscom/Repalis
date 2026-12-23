@@ -86,13 +86,15 @@ def layout(
         return
 
     with base(request, title_parts):
-        with tag.div(classes="drawer lg:drawer-open repalis-canvas min-h-screen"):
+        with tag.div(
+            classes="drawer lg:drawer-open repalis-canvas min-h-screen lg:h-screen lg:overflow-hidden"
+        ):
             with tag.input(id="menu-toggle", type="checkbox", classes="drawer-toggle"):
                 pass
 
             # Right Content Pane (matches Seller Dashboard rounded floating shell)
             with tag.main(
-                classes="drawer-content flex min-w-0 flex-1 flex-col lg:py-2 lg:pr-2"
+                classes="drawer-content flex min-w-0 flex-1 flex-col lg:h-screen lg:overflow-hidden lg:py-2 lg:pr-2"
             ):
                 # Mobile header matching DashboardLayout.tsx MobileNav
                 with tag.div(
@@ -123,13 +125,14 @@ def layout(
 
                 # Floating rounded card container matching Seller Dashboard DashboardBody
                 with tag.div(
-                    classes="repalis-main-shell flex flex-1 flex-col border-0 lg:rounded-2xl lg:border px-5 py-6 md:px-8 md:py-8 min-w-0"
+                    classes="repalis-main-shell flex flex-1 flex-col min-h-0 border-0 lg:rounded-2xl lg:border lg:overflow-y-auto px-5 py-6 md:px-8 md:py-8 min-w-0"
                 ):
                     with tag.div(
                         id="content",
-                        classes="h-full w-full max-w-[1440px] mx-auto",
+                        classes="w-full max-w-[1440px] mx-auto pb-8",
                         hx_boost="true",
                         hx_target="#content",
+                        hx_swap="innerHTML show:no-scroll",
                     ):
                         with content(request, breadcrumbs):
                             yield
@@ -195,6 +198,23 @@ def layout(
                                 pass
                             with tag.span():
                                 text("Sign out")
+
+        with tag.script():
+            text("""
+                (function () {
+                    function resetShellScroll(e) {
+                        if (e && e.detail && e.detail.target && e.detail.target.id !== 'content') return;
+                        var shell = document.querySelector('.repalis-main-shell');
+                        if (shell) shell.scrollTop = 0;
+                        window.scrollTo(0, 0);
+                    }
+                    document.addEventListener('htmx:afterSwap', resetShellScroll);
+                    document.addEventListener('htmx:afterSettle', resetShellScroll);
+                    document.addEventListener('htmx:pushedIntoHistory', function () {
+                        requestAnimationFrame(function () { resetShellScroll(); });
+                    });
+                })();
+            """)
 
 
 __all__ = ["layout"]

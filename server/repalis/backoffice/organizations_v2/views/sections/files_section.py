@@ -31,22 +31,18 @@ class FilesSection:
         self.total_count = total_count
 
     def format_file_size(self, size_bytes: int) -> str:
-        """Format file size in human-readable format."""
         if size_bytes < 1024:
             return f"{size_bytes} B"
-        elif size_bytes < 1024 * 1024:
+        if size_bytes < 1024 * 1024:
             return f"{size_bytes / 1024:.1f} KB"
-        elif size_bytes < 1024 * 1024 * 1024:
+        if size_bytes < 1024 * 1024 * 1024:
             return f"{size_bytes / (1024 * 1024):.1f} MB"
-        else:
-            return f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
+        return f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
 
     def _render_pagination(self, request: Request) -> None:
-        """Render pagination controls for files."""
         start = (self.page - 1) * self.limit + 1
         end = min(self.page * self.limit, self.total_count)
 
-        # Calculate URLs for navigation
         next_url: URL | None = None
         if end < self.total_count:
             next_url = request.url.replace_query_params(
@@ -58,106 +54,125 @@ class FilesSection:
                 **{**request.query_params, "files_page": self.page - 1}
             ).replace(fragment="files")
 
-        with tag.div(classes="flex justify-between"):
-            with tag.div(classes="text-sm"):
-                text("Showing ")
-                with tag.span(classes="font-bold"):
-                    text(str(start))
-                text(" to ")
-                with tag.span(classes="font-bold"):
-                    text(str(end))
-                text(" of ")
-                with tag.span(classes="font-bold"):
-                    text(str(self.total_count))
-                text(" entries")
-            with tag.div(classes="join grid grid-cols-2"):
+        with tag.div(
+            classes="mt-4 flex items-center justify-between border-t border-base-200/70 pt-3.5"
+        ):
+            with tag.div(classes="text-xs text-base-content/50 tabular-nums"):
+                text(f"Showing {start}–{end} of {self.total_count}")
+            with tag.div(classes="join"):
                 with tag.a(
-                    classes="join-item btn",
+                    classes="join-item btn btn-sm btn-ghost border border-base-200 text-xs font-normal",
                     href=str(previous_url) if previous_url else "",
                 ):
                     if previous_url is None:
                         attr("disabled", True)
-                    text("Previous")
+                    text("← Prev")
                 with tag.a(
-                    classes="join-item btn",
+                    classes="join-item btn btn-sm btn-ghost border border-base-200 text-xs font-normal",
                     href=str(next_url) if next_url else "",
                 ):
                     if next_url is None:
                         attr("disabled", True)
-                    text("Next")
+                    text("Next →")
 
     @contextlib.contextmanager
     def render(self, request: Request) -> Generator[None]:
         """Render the files section."""
+        page_size = sum(f.size for f in self.files if f.size)
 
-        with tag.div(classes="space-y-6", id="files"):
-            # Files list card
+        with tag.div(classes="flex flex-col gap-5", id="files"):
             with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
+                with tag.div(classes="mb-4 flex items-center justify-between gap-3"):
+                    with tag.h2(classes="text-sm font-medium"):
                         text("Downloadable Files")
-                    with tag.div(classes="text-sm text-base-content/60"):
-                        text(f"{self.total_count} file(s)")
+                    with tag.div(
+                        classes="flex items-center gap-1.5 font-mono text-xs text-base-content/45"
+                    ):
+                        count_label = f"{self.total_count} file{'s' if self.total_count != 1 else ''}"
+                        text(
+                            f"{count_label} · {self.format_file_size(page_size)}"
+                            if page_size > 0
+                            else count_label
+                        )
 
                 if self.files:
-                    # Files table
-                    with tag.div(classes="overflow-x-auto"):
-                        with tag.table(classes="table table-zebra w-full"):
+                    with tag.div(
+                        classes="overflow-x-auto rounded-xl border border-base-200/70"
+                    ):
+                        with tag.table(classes="table table-sm w-full"):
                             with tag.thead():
-                                with tag.tr():
-                                    with tag.th():
+                                with tag.tr(
+                                    classes="border-b border-base-200/70 text-[11px] uppercase tracking-wider text-base-content/45"
+                                ):
+                                    with tag.th(classes="font-medium pl-4"):
                                         text("Name")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium"):
                                         text("Type")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium text-right"):
                                         text("Size")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium text-right"):
                                         text("Created")
-                                    with tag.th():
-                                        text("Actions")
+                                    with tag.th(classes="font-medium text-right pr-4"):
+                                        text("")
 
                             with tag.tbody():
                                 for file in self.files:
-                                    # Generate presigned download URL
                                     download_url, _ = (
                                         file_service.generate_download_url(file)
                                     )
-
-                                    with tag.tr():
-                                        with tag.td():
-                                            with tag.div(classes="font-medium"):
-                                                text(file.name)
+                                    with tag.tr(
+                                        classes="border-b border-base-200/60 last:border-0 hover:bg-base-200/20"
+                                    ):
+                                        with tag.td(classes="pl-4 py-3"):
+                                            with tag.div(
+                                                classes="flex items-center gap-2.5"
+                                            ):
+                                                with tag.span(
+                                                    classes="icon-file text-[14px] text-base-content/45"
+                                                ):
+                                                    pass
+                                                with tag.span(
+                                                    classes="text-xs font-medium text-base-content/90"
+                                                ):
+                                                    text(file.name)
 
                                         with tag.td():
                                             with tag.span(
-                                                classes="badge badge-sm badge-ghost"
+                                                classes="rounded-md bg-base-200/60 px-2 py-0.5 font-mono text-[11px] text-base-content/65"
                                             ):
                                                 text(file.mime_type or "unknown")
 
-                                        with tag.td():
+                                        with tag.td(
+                                            classes="text-right font-mono text-xs text-base-content/70 tabular-nums"
+                                        ):
                                             text(
                                                 self.format_file_size(file.size)
                                                 if file.size
-                                                else "N/A"
+                                                else "—"
                                             )
 
-                                        with tag.td():
+                                        with tag.td(
+                                            classes="text-right font-mono text-xs text-base-content/50 tabular-nums"
+                                        ):
                                             text(
                                                 file.created_at.strftime("%Y-%m-%d")
                                                 if file.created_at
-                                                else "N/A"
+                                                else "—"
                                             )
 
-                                        with tag.td():
+                                        with tag.td(classes="pr-4 text-right"):
                                             with tag.a(
                                                 href=download_url,
                                                 target="_blank",
                                                 rel="noopener noreferrer",
-                                                classes="btn btn-sm btn-ghost",
+                                                classes="inline-flex items-center gap-1 rounded-lg border border-base-200 px-2.5 py-1 text-xs text-base-content/75 transition-colors hover:bg-base-200/60 hover:text-base-content",
                                             ):
+                                                with tag.span(
+                                                    classes="icon-download text-[12px]"
+                                                ):
+                                                    pass
                                                 text("Download")
 
-                    # Pagination controls
                     if self.total_count > self.limit:
                         self._render_pagination(request)
                 else:
@@ -166,26 +181,6 @@ class FilesSection:
                         "This organization hasn't uploaded any downloadable files yet.",
                     ):
                         pass
-
-            # File storage info
-            with card(bordered=True):
-                with tag.h3(classes="text-md font-bold mb-3"):
-                    text("Storage Information")
-
-                with tag.div(classes="space-y-2 text-sm"):
-                    page_size = sum(f.size for f in self.files if f.size)
-
-                    with tag.div(classes="flex justify-between"):
-                        with tag.span(classes="text-base-content/60"):
-                            text("Total Files:")
-                        with tag.span(classes="font-semibold"):
-                            text(str(self.total_count))
-
-                    with tag.div(classes="flex justify-between"):
-                        with tag.span(classes="text-base-content/60"):
-                            text("Page Size:")
-                        with tag.span(classes="font-semibold"):
-                            text(self.format_file_size(page_size))
 
             yield
 

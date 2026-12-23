@@ -4,102 +4,116 @@ import contextlib
 from collections.abc import Generator
 
 from fastapi import Request
-from tagflow import classes, tag, text
+from tagflow import tag, text
 
 from repalis.config import settings
 from repalis.models import Organization
 from repalis.models.user import IdentityVerificationStatus
 from repalis.models.user_organization import OrganizationRole
 
-from ....components import action_bar, button, card
+from ....components import card
 
 
 class TeamSection:
     """Render the team section with member management."""
 
-    def __init__(
-        self,
-        organization: Organization,
-    ):
+    def __init__(self, organization: Organization):
         self.org = organization
 
     @contextlib.contextmanager
     def render(self, request: Request) -> Generator[None]:
         """Render the team section."""
+        members = (
+            list(self.org.members)
+            if hasattr(self.org, "members") and self.org.members
+            else []
+        )
 
-        with tag.div(classes="space-y-6"):
-            # Team overview card
+        with tag.div(classes="flex flex-col gap-5"):
             with card(bordered=True):
-                with tag.div(classes="mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
+                with tag.div(classes="mb-4 flex items-center justify-between"):
+                    with tag.h2(classes="text-sm font-medium"):
                         text("Team Members")
+                    with tag.span(classes="text-xs text-base-content/45"):
+                        text(
+                            f"{len(members)} member{'s' if len(members) != 1 else ''}"
+                        )
 
-                # Members list
-                if hasattr(self.org, "members") and self.org.members:
-                    with tag.div(classes="space-y-3"):
-                        for member in self.org.members:
+                if members:
+                    with tag.div(classes="divide-y divide-base-200/60"):
+                        for member in members:
+                            email = member.user.email or "Unknown"
+                            monogram = email[:1].upper() if email else "?"
+                            status = member.user.identity_verification_status
+                            member_is_owner = member.role == OrganizationRole.owner
+                            member_is_verified = (
+                                status == IdentityVerificationStatus.verified
+                                or settings.is_sandbox()
+                            )
+
                             with tag.div(
-                                classes="flex items-center justify-between p-4 border border-base-300 rounded-lg hover:bg-base-50"
+                                classes="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-1"
                             ):
-                                # Member info
-                                with tag.div(classes="flex items-center gap-4 flex-1"):
-                                    # Avatar placeholder
+                                with tag.div(
+                                    classes="flex items-center gap-3.5 min-w-0 flex-1"
+                                ):
                                     with tag.div(
-                                        classes="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center"
+                                        classes="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-base-200 bg-base-200/40 text-xs font-medium text-base-content/80"
                                     ):
-                                        with tag.span(classes="text-primary font-bold"):
-                                            text(
-                                                member.user.email[0].upper()
-                                                if member.user.email
-                                                else "?"
-                                            )
+                                        text(monogram)
 
-                                    with tag.div():
-                                        with tag.div(classes="flex items-center gap-2"):
-                                            with tag.span(classes="font-semibold"):
-                                                with tag.a(
-                                                    href=str(
-                                                        request.url_for(
-                                                            "users:get",
-                                                            id=member.user_id,
-                                                        )
-                                                    ),
-                                                    classes="hover:text-primary hover:underline",
+                                    with tag.div(classes="flex flex-col gap-0.5 min-w-0"):
+                                        with tag.div(
+                                            classes="flex items-center gap-2 min-w-0"
+                                        ):
+                                            with tag.a(
+                                                href=str(
+                                                    request.url_for(
+                                                        "users:get",
+                                                        id=member.user_id,
+                                                    )
+                                                ),
+                                                classes="truncate text-sm font-medium text-base-content hover:underline",
+                                            ):
+                                                text(email)
+                                            if member_is_owner:
+                                                with tag.span(
+                                                    classes="rounded-md border border-base-300/80 bg-base-200/50 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-base-content/80 shrink-0"
                                                 ):
-                                                    text(member.user.email or "Unknown")
-                                            status = (
-                                                member.user.identity_verification_status
-                                            )
+                                                    text("Owner")
                                             if (
                                                 status
                                                 != IdentityVerificationStatus.unverified
                                             ):
-                                                with tag.div(classes="badge badge-sm"):
-                                                    if (
-                                                        status
-                                                        == IdentityVerificationStatus.failed
-                                                    ):
-                                                        classes("badge-warning")
-                                                    else:
-                                                        classes("badge-neutral")
+                                                badge_cls = (
+                                                    "rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning shrink-0"
+                                                    if status
+                                                    == IdentityVerificationStatus.failed
+                                                    else "rounded-md border border-success/25 bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success shrink-0"
+                                                )
+                                                with tag.span(classes=badge_cls):
                                                     text(status.get_display_name())
-                                        with tag.div(
-                                            classes="text-sm text-base-content/60"
-                                        ):
-                                            role_text = member.role.value.capitalize()
-                                            text(
-                                                f"{role_text} · Joined {member.created_at.strftime('%Y-%m-%d')}"
-                                            )
 
-                                # Actions
-                                with action_bar(position="right"):
-                                    with button(
-                                        variant="secondary",
-                                        size="sm",
-                                        ghost=True,
+                                        with tag.div(
+                                            classes="font-mono text-[11px] text-base-content/45"
+                                        ):
+                                            joined = f"Joined {member.created_at.strftime('%Y-%m-%d')}"
+                                            if member_is_owner:
+                                                text(joined)
+                                            else:
+                                                text(
+                                                    f"{member.role.value.capitalize()} · {joined}"
+                                                )
+
+                                with tag.div(
+                                    classes="flex items-center gap-2 shrink-0"
+                                ):
+                                    with tag.button(
+                                        type="button",
+                                        classes="btn btn-sm h-8 rounded-lg border border-base-200 bg-base-100 px-3 text-xs font-normal text-base-content/80 hover:bg-base-200/60",
                                         hx_post=str(
                                             request.url_for(
-                                                "backoffice:start_impersonation",
+                                                "backoffice:start_impersonation"
                                             )
                                         ),
                                         hx_vals=f'{{"user_id": "{member.user_id}", "organization_id": "{self.org.id}"}}',
@@ -109,25 +123,21 @@ class TeamSection:
 
                                     with tag.div(classes="dropdown dropdown-end"):
                                         with tag.button(
-                                            classes="btn btn-ghost btn-sm",
+                                            type="button",
+                                            classes="btn btn-sm btn-ghost h-8 w-8 rounded-lg border border-base-200 bg-base-100 p-0 hover:bg-base-200/60",
                                             **{
                                                 "aria-label": "More options",
                                                 "tabindex": "0",
                                             },
                                         ):
-                                            text("⋮")
+                                            with tag.span(
+                                                classes="icon-ellipsis text-[14px]"
+                                            ):
+                                                pass
                                         with tag.ul(
-                                            classes="dropdown-content menu shadow bg-base-100 rounded-box w-52 z-10",
+                                            classes="dropdown-content menu z-20 mt-1.5 w-48 rounded-xl border border-base-200 bg-base-100 p-1.5 shadow-lg",
                                             tabindex="0",
                                         ):
-                                            member_is_owner = (
-                                                member.role == OrganizationRole.owner
-                                            )
-                                            member_is_verified = (
-                                                member.user.identity_verification_status
-                                                == IdentityVerificationStatus.verified
-                                                or settings.is_sandbox()
-                                            )
                                             if (
                                                 not member_is_owner
                                                 and member_is_verified
@@ -158,36 +168,22 @@ class TeamSection:
                                                 ):
                                                     text("Remove Member")
                 else:
-                    with tag.div(classes="text-center py-8 text-base-content/60"):
-                        text("No team members found")
+                    with tag.div(
+                        classes="py-10 text-center text-xs text-base-content/45"
+                    ):
+                        text("No team members found.")
 
-            # Ownership transfer requirements (if applicable)
-            with card(bordered=True):
-                with tag.h3(classes="text-md font-bold mb-3"):
-                    text("Ownership Transfer")
-
-                with tag.ul(classes="space-y-2 text-sm"):
-                    with tag.li(classes="flex items-start gap-2"):
-                        with tag.span(classes="text-base-content/60"):
-                            text(
-                                "• The new owner must already be a member "
-                                "of the organization"
-                            )
-
-                    if not settings.is_sandbox():
-                        with tag.li(classes="flex items-start gap-2"):
-                            with tag.span(classes="text-base-content/60"):
-                                text(
-                                    "• The new owner must have completed Stripe "
-                                    "identity verification"
-                                )
-
-                    with tag.li(classes="flex items-start gap-2"):
-                        with tag.span(classes="text-base-content/60"):
-                            text(
-                                "• The current owner is demoted to admin "
-                                "(they keep access to the org)"
-                            )
+                # Compact inline ownership note
+                note_parts = [
+                    "New owner must already be a member",
+                ]
+                if not settings.is_sandbox():
+                    note_parts.append("identity verified")
+                note_parts.append("previous owner becomes admin")
+                with tag.div(
+                    classes="mt-4 border-t border-base-200/60 pt-3 text-[11px] text-base-content/45"
+                ):
+                    text(f"Ownership transfer: {' · '.join(note_parts)}.")
 
             yield
 

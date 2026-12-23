@@ -23,31 +23,51 @@ class SupportCasesListSection:
 
     @contextlib.contextmanager
     def render(self, request: Request) -> Generator[None]:
-        with tag.div(classes="space-y-6"):
+        open_count = sum(1 for row in self.rows if row[2])
+        with tag.div(classes="flex flex-col gap-5"):
             with card(bordered=True):
-                with tag.h2(classes="text-lg font-semibold mb-4"):
-                    text("Support Cases")
+                with tag.div(classes="mb-4 flex items-center justify-between gap-3"):
+                    with tag.h2(classes="text-sm font-medium"):
+                        text("Support Cases")
+                    with tag.span(classes="text-xs text-base-content/45"):
+                        text(
+                            f"{open_count} open · {len(self.rows)} total"
+                            if self.rows
+                            else "0 cases"
+                        )
+
                 if not self.rows:
-                    with tag.p(classes="text-sm text-base-content/50"):
+                    with tag.div(
+                        classes="py-10 text-center text-xs text-base-content/45"
+                    ):
                         text("No support cases for this organization.")
                 else:
                     self._render_table(request)
             yield
 
     def _render_table(self, request: Request) -> None:
-        # Coming from the org page, the case detail's back link should return
-        # here rather than to the global case list.
         return_to = (
             f"{request.url_for('organizations:detail', organization_id=self.org.id).path}"
             "?section=support_case"
         )
-        with tag.div(classes="overflow-x-auto"):
-            with tag.table(classes="table table-zebra"):
+        with tag.div(
+            classes="overflow-x-auto rounded-xl border border-base-200/70"
+        ):
+            with tag.table(classes="table table-sm w-full"):
                 with tag.thead():
-                    with tag.tr():
-                        for header in ("Type", "Status", "Assignee", "Opened"):
-                            with tag.th():
-                                text(header)
+                    with tag.tr(
+                        classes="border-b border-base-200/70 text-[11px] uppercase tracking-wider text-base-content/45"
+                    ):
+                        with tag.th(classes="font-medium pl-4"):
+                            text("Type")
+                        with tag.th(classes="font-medium"):
+                            text("Status")
+                        with tag.th(classes="font-medium"):
+                            text("Assignee")
+                        with tag.th(classes="font-medium text-right"):
+                            text("Opened")
+                        with tag.th(classes="font-medium text-right pr-4"):
+                            text("")
                 with tag.tbody():
                     for (
                         case,
@@ -65,21 +85,31 @@ class SupportCasesListSection:
                             request, case.id, return_to=return_to
                         )
                         with tag.tr(
-                            classes="hover cursor-pointer",
+                            classes="group cursor-pointer border-b border-base-200/60 last:border-0 transition-colors hover:bg-base-200/25",
                             _=f"on click set window.location to '{case_url}'",
                         ):
-                            with tag.td():
-                                link_classes = "link"
-                                if unread:
-                                    link_classes += " font-semibold"
-                                with tag.a(href=case_url, classes=link_classes):
+                            with tag.td(classes="py-3 pl-4"):
+                                link_cls = (
+                                    "text-xs font-medium text-base-content hover:underline"
+                                    if unread
+                                    else "text-xs text-base-content/85 hover:underline"
+                                )
+                                with tag.a(href=case_url, classes=link_cls):
                                     text(TYPE_LABELS.get(case.type, case.type.value))
                             with tag.td():
                                 with tag.div(classes="flex items-center gap-2"):
-                                    variant = (
-                                        "badge-success" if is_open else "badge-ghost"
+                                    dot_cls = (
+                                        "bg-success"
+                                        if is_open
+                                        else "bg-base-content/30"
                                     )
-                                    with tag.div(classes=f"badge {variant} badge-sm"):
+                                    with tag.span(
+                                        classes="inline-flex items-center gap-1.5 text-xs text-base-content/80"
+                                    ):
+                                        with tag.span(
+                                            classes=f"h-1.5 w-1.5 rounded-full {dot_cls}"
+                                        ):
+                                            pass
                                         text("Open" if is_open else "Closed")
                                     if dispute_status is not None:
                                         dispute_status_badge(dispute_status)
@@ -87,18 +117,30 @@ class SupportCasesListSection:
                                         needs_action_badge(case.type)
                                     elif awaiting_platform:
                                         with tag.span(
-                                            classes="tooltip text-warning",
-                                            data_tip="Awaiting reply",
+                                            classes="h-1.5 w-1.5 rounded-full bg-warning",
+                                            title="Awaiting reply",
                                         ):
-                                            text("●")
-                            with tag.td():
+                                            pass
+                            with tag.td(classes="font-mono text-xs"):
                                 if assignee_email:
-                                    text(assignee_email)
+                                    with tag.span(classes="text-base-content/75"):
+                                        text(assignee_email)
                                 else:
-                                    with tag.span(classes="text-base-content/40"):
+                                    with tag.span(classes="text-base-content/35"):
                                         text("Unassigned")
-                            with tag.td(classes="text-base-content/60"):
+                            with tag.td(
+                                classes="text-right font-mono text-[11px] text-base-content/50 tabular-nums"
+                            ):
                                 text(case.created_at.strftime("%b %-d, %Y %H:%M UTC"))
+                            with tag.td(classes="pr-4 text-right"):
+                                with tag.a(
+                                    href=case_url,
+                                    classes="inline-flex h-7 w-7 items-center justify-center rounded-lg text-base-content/40 transition-colors group-hover:text-base-content",
+                                ):
+                                    with tag.span(
+                                        classes="icon-arrow-right text-[13px]"
+                                    ):
+                                        pass
 
 
 __all__ = ["SupportCasesListSection"]

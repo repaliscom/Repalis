@@ -118,8 +118,9 @@ class OrganizationListView:
 
         hx_vals = json.dumps(hx_vals_dict)
 
+        pad_left = " pl-5" if sort_key == "name" else ""
         with tag.th(
-            classes=f"cursor-pointer hover:bg-base-300 {align_class}",
+            classes=f"cursor-pointer select-none py-3 text-[11px] font-medium uppercase tracking-wider text-base-content/45 transition-colors hover:text-base-content {align_class}{pad_left}",
             **{
                 "hx-get": str(request.url_for("organizations:list")),
                 "hx-vals": hx_vals,
@@ -136,8 +137,10 @@ class OrganizationListView:
 
             with tag.div(classes=f"flex items-center gap-1 {justify}"):
                 text(label)
-                indicator_opacity = "opacity-100" if is_active else "opacity-50"
-                with tag.span(classes=f"text-xs {indicator_opacity}"):
+                indicator_opacity = (
+                    "opacity-90 text-base-content" if is_active else "opacity-25"
+                )
+                with tag.span(classes=f"text-[11px] {indicator_opacity}"):
                     text(indicator)
 
         yield
@@ -185,8 +188,10 @@ class OrganizationListView:
             ):
                 text(label)
 
-        with tag.div(classes="flex justify-between items-center mt-6"):
-            with tag.div(classes="text-sm text-base-content/60"):
+        with tag.div(
+            classes="flex items-center justify-between border-t border-base-200/70 px-5 py-3.5"
+        ):
+            with tag.div(classes="text-xs text-base-content/50"):
                 text(f"Page {page}")
             with tag.div(classes="join"):
                 _nav_button(page - 1, "← Previous", disabled=page <= 1)
@@ -209,69 +214,75 @@ class OrganizationListView:
         so the column count matches ``_render_org_list``'s Review-only header.
         """
         days_in_status = self.calculate_days_in_status(org)
+        monogram = (org.name or org.slug or "?").strip()[:1].upper()
 
         detail_url = str(
             request.url_for("organizations:detail", organization_id=org.id)
         )
-        # From the Open cases tab, deep-link straight to the case thread.
         if link_to_case:
             detail_url += "?section=support_case"
 
-        with tag.tr(classes="hover:bg-base-100"):
-            # Organization name and status
-            with tag.td(classes="py-4 max-w-xs"):
-                with tag.div(classes="flex flex-col gap-1"):
+        with tag.tr(
+            classes="group border-b border-base-200/60 last:border-0 transition-colors hover:bg-base-200/25"
+        ):
+            # Organization name, monogram, inline badges, and slug
+            with tag.td(classes="py-3.5 pl-5 max-w-sm"):
+                with tag.div(classes="flex items-center gap-3 min-w-0"):
                     with tag.a(
                         href=detail_url,
-                        classes="font-semibold hover:underline flex items-center gap-2",
+                        classes="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-base-200 bg-base-200/40 text-xs font-medium text-base-content/75 transition-colors group-hover:border-base-300",
                     ):
-                        with tag.span(
-                            classes="truncate max-w-[200px] inline-block",
-                            title=org.name,
-                        ):
-                            text(org.name)
-                        if org.is_first_review:
-                            with tag.span(
-                                classes="badge badge-warning",
-                                title=(
-                                    "First review — never reviewed before "
-                                    f"or next review threshold is ≤ "
-                                    f"{FIRST_REVIEW_THRESHOLD_LABEL}"
-                                ),
-                                **{"aria-label": "first review status"},
+                        text(monogram)
+                    with tag.div(classes="flex flex-col gap-0.5 min-w-0"):
+                        with tag.div(classes="flex items-center gap-2 min-w-0"):
+                            with tag.a(
+                                href=detail_url,
+                                classes="truncate max-w-[200px] text-sm font-medium text-base-content hover:underline",
+                                title=org.name,
                             ):
-                                text("First Review")
-                        else:
-                            with status_badge(org.status):
-                                pass
-                    with tag.div(
-                        classes="text-xs text-base-content/60 font-mono truncate max-w-[200px]",
-                        title=org.slug,
-                    ):
-                        text(org.slug)
-                    # Appeal indicator
-                    if (
-                        org.review
-                        and org.review.appeal_submitted_at
-                        and not org.review.appeal_reviewed_at
-                    ):
-                        with tag.span(classes="badge badge-info badge-xs mt-1"):
-                            text("Appeal Pending")
-                    # Open support case(s) — generic, not appeal-specific
-                    if has_open_case:
-                        with tag.div(classes="flex items-center gap-1 mt-1"):
-                            with tag.span(classes="badge badge-warning badge-xs"):
-                                text("Open case")
-                            if awaiting_reply:
+                                text(org.name)
+                            if org.is_first_review:
                                 with tag.span(
-                                    classes="tooltip text-warning",
-                                    data_tip="Awaiting reply",
+                                    classes="rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning shrink-0",
+                                    title=(
+                                        "First review — never reviewed before "
+                                        f"or next review threshold is ≤ "
+                                        f"{FIRST_REVIEW_THRESHOLD_LABEL}"
+                                    ),
+                                    **{"aria-label": "first review status"},
                                 ):
-                                    text("●")
-                    # Support tier (SLA priority) — paid tiers only
-                    support_tier_badge(org.support_tier, size="badge-xs")
+                                    text("First Review")
+                            else:
+                                with status_badge(org.status):
+                                    pass
+                            if (
+                                org.review
+                                and org.review.appeal_submitted_at
+                                and not org.review.appeal_reviewed_at
+                            ):
+                                with tag.span(
+                                    classes="rounded-md border border-info/30 bg-info/10 px-1.5 py-0.5 text-[10px] font-medium text-info shrink-0"
+                                ):
+                                    text("Appeal")
+                            if has_open_case:
+                                with tag.span(
+                                    classes="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning shrink-0"
+                                ):
+                                    text("Case")
+                                    if awaiting_reply:
+                                        with tag.span(
+                                            classes="h-1.5 w-1.5 rounded-full bg-warning",
+                                            title="Awaiting reply",
+                                        ):
+                                            pass
+                            support_tier_badge(org.support_tier, size="badge-xs")
+                        with tag.div(
+                            classes="truncate max-w-[220px] font-mono text-[11px] text-base-content/45",
+                            title=org.slug,
+                        ):
+                            text(org.slug)
 
-            # Priority — Review tab only, sits next to Organization
+            # Priority — Review tab only
             if signals is not None:
                 tooltip = (
                     f"Aging {signals.aging_pts:.0f} + "
@@ -281,61 +292,65 @@ class OrganizationListView:
                     f"Held Payouts {signals.held_payout_pts:.0f} + "
                     f"Support Tier {signals.support_tier_pts:.0f}"
                 )
-                with tag.td(classes="text-sm font-bold text-center"):
+                with tag.td(classes="text-center font-mono text-xs font-medium"):
                     with tag.span(title=tooltip):
                         text(f"{signals.priority:.0f}")
 
             # Country
-            with tag.td(classes="text-sm"):
+            with tag.td(classes="font-mono text-xs text-base-content/70"):
                 if org.payout_account:
                     text(org.payout_account.country)
                 else:
-                    with tag.span(classes="text-base-content/40"):
+                    with tag.span(classes="text-base-content/30"):
                         text("—")
 
             # Created
-            with tag.td(classes="text-sm"):
+            with tag.td(classes="font-mono text-xs text-base-content/55 tabular-nums"):
                 days_old = (datetime.now(UTC) - org.created_at).days
                 text(f"{days_old}d ago")
 
             # Days in status
-            with tag.td(classes="text-sm font-semibold text-center"):
+            with tag.td(
+                classes="text-center font-mono text-xs font-medium text-base-content/75 tabular-nums"
+            ):
                 text(f"{days_in_status}d")
 
-            # Risk — hidden on Review tab (encoded in Priority breakdown)
+            # Risk — hidden on Review tab
             if signals is None:
-                with tag.td(classes="text-sm text-center"):
+                with tag.td(classes="text-center font-mono text-xs tabular-nums"):
                     if org.review and org.review.risk_score is not None:
                         risk = org.review.risk_score
                         if risk >= 75:
-                            color = "text-error"
+                            color = "text-error font-medium"
                         elif risk >= 50:
-                            color = "text-warning"
+                            color = "text-warning font-medium"
                         else:
-                            color = "text-success"
-                        with tag.span(classes=f"font-bold {color}"):
+                            color = "text-success/90"
+                        with tag.span(classes=color):
                             text(str(risk))
                     else:
-                        with tag.span(classes="text-base-content/40"):
+                        with tag.span(classes="text-base-content/30"):
                             text("—")
 
             # Total balance
-            with tag.td(classes="text-sm text-right"):
+            with tag.td(
+                classes="text-right font-mono text-xs font-medium text-base-content/90 tabular-nums"
+            ):
                 if org.total_balance is not None:
                     text(f"${org.total_balance / 100:,.2f}")
                 else:
-                    with tag.span(classes="text-base-content/40"):
+                    with tag.span(classes="text-base-content/30"):
                         text("—")
 
             # Actions
-            with tag.td(classes="text-right"):
+            with tag.td(classes="pr-5 text-right"):
                 with tag.a(
-                    href=str(
-                        request.url_for("organizations:detail", organization_id=org.id)
-                    ),
-                    classes="btn btn-ghost btn-sm",
+                    href=detail_url,
+                    classes="inline-flex h-7 w-7 items-center justify-center rounded-lg text-base-content/40 transition-colors hover:bg-base-200 hover:text-base-content",
+                    title=f"Open {org.name}",
                 ):
-                    text("View →")
+                    with tag.span(classes="icon-arrow-right text-[14px]"):
+                        pass
 
         yield
 
@@ -524,13 +539,18 @@ class OrganizationListView:
 
             with tag.form(**form_attrs):
                 # Search bar with filter toggle
-                with tag.div(classes="flex gap-3"):
-                    # Search input
-                    with tag.div(classes="flex-1"):
+                with tag.div(classes="flex items-center gap-2.5"):
+                    with tag.label(
+                        classes="input input-bordered flex h-10 flex-1 items-center gap-2.5 rounded-xl border-base-200 bg-base-100 px-3.5 text-sm"
+                    ):
+                        with tag.span(
+                            classes="icon-search text-[15px] text-base-content/40"
+                        ):
+                            pass
                         search_attrs: dict[str, str] = {
                             "type": "search",
-                            "placeholder": ("Search organizations by name or slug..."),
-                            "classes": "input input-bordered w-full",
+                            "placeholder": "Search by organization name or slug...",
+                            "classes": "grow bg-transparent text-sm outline-none filter-input placeholder:text-base-content/40",
                             "name": "q",
                             "hx-trigger": "keyup changed delay:300ms",
                         }
@@ -543,25 +563,13 @@ class OrganizationListView:
                     with tag.button(
                         type="button",
                         id="filter-toggle-btn",
-                        classes="btn btn-outline gap-2",
+                        classes="btn btn-sm h-10 gap-2 rounded-xl border border-base-200 bg-base-100 px-4 font-normal text-base-content/80 hover:bg-base-200/60",
                         _="on click toggle .hidden on #advanced-filters",
                     ):
-                        with tag.svg(
-                            xmlns="http://www.w3.org/2000/svg",
-                            classes="h-5 w-5",
-                            fill="none",
-                            viewBox="0 0 24 24",
-                            stroke="currentColor",
+                        with tag.span(
+                            classes="icon-sliders-horizontal text-[14px] text-base-content/60"
                         ):
-                            with tag.path(
-                                **{
-                                    "stroke-linecap": "round",
-                                    "stroke-linejoin": "round",
-                                    "stroke-width": "2",
-                                    "d": "M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z",
-                                }
-                            ):
-                                pass
+                            pass
                         text("Filters")
 
                     has_active_filters = any(
@@ -580,7 +588,7 @@ class OrganizationListView:
                         with tag.button(
                             type="button",
                             id="clear-filters-btn",
-                            classes="btn btn-ghost",
+                            classes="btn btn-sm btn-ghost h-10 rounded-xl text-xs text-base-content/60",
                             _="on click set value of <input.filter-input/> to '' then set value of <select.filter-select/> to '' then trigger submit on #filter-form",
                         ):
                             text("Clear")
@@ -588,7 +596,7 @@ class OrganizationListView:
                 # Advanced filters (hidden by default)
                 with tag.div(
                     id="advanced-filters",
-                    classes="hidden mt-4 p-4 bg-base-200 rounded-lg",
+                    classes="hidden mt-3 rounded-2xl border border-base-200/70 bg-base-100 p-5",
                 ):
                     with tag.div(classes="space-y-3"):
                         # Row 1: Basic filters
@@ -811,41 +819,75 @@ class OrganizationListView:
             else ("open_cases" if selected_open_cases else None)
         )
 
-        with tag.div(id="org-list", classes="overflow-x-auto"):
+        with tag.div(
+            id="org-list",
+            classes="overflow-hidden rounded-2xl border border-base-200/70 bg-base-100",
+        ):
             if not organizations:
-                if search_too_short:
-                    with empty_state(
-                        "Keep Typing",
-                        f"Enter at least {MIN_SEARCH_LENGTH} characters to search.",
-                    ):
-                        pass
-                else:
-                    with empty_state(
-                        "No Organizations Found",
-                        "No organizations match your current filters.",
-                    ):
-                        pass
+                with tag.div(classes="py-10"):
+                    if search_too_short:
+                        with empty_state(
+                            "Keep Typing",
+                            f"Enter at least {MIN_SEARCH_LENGTH} characters to search.",
+                        ):
+                            pass
+                    else:
+                        with empty_state(
+                            "No Organizations Found",
+                            "No organizations match your current filters.",
+                        ):
+                            pass
             else:
-                with tag.table(classes="table w-full"):
-                    with tag.thead():
-                        with tag.tr():
-                            with self.sortable_header(
-                                request,
-                                "Organization",
-                                "name",
-                                current_sort,
-                                current_direction,
-                                status_param=status_param,
-                            ):
-                                pass
-
-                            # Priority sits next to Organization on the Review
-                            # tab — primary sort, eye lands here second.
-                            if is_review_tab:
+                with tag.div(classes="overflow-x-auto"):
+                    with tag.table(classes="table w-full"):
+                        with tag.thead():
+                            with tag.tr(classes="border-b border-base-200/70"):
                                 with self.sortable_header(
                                     request,
-                                    "Priority",
-                                    "priority",
+                                    "Organization",
+                                    "name",
+                                    current_sort,
+                                    current_direction,
+                                    status_param=status_param,
+                                ):
+                                    pass
+
+                                if is_review_tab:
+                                    with self.sortable_header(
+                                        request,
+                                        "Priority",
+                                        "priority",
+                                        current_sort,
+                                        current_direction,
+                                        "center",
+                                        status_param=status_param,
+                                    ):
+                                        pass
+
+                                with self.sortable_header(
+                                    request,
+                                    "Country",
+                                    "country",
+                                    current_sort,
+                                    current_direction,
+                                    status_param=status_param,
+                                ):
+                                    pass
+
+                                with self.sortable_header(
+                                    request,
+                                    "Created",
+                                    "created",
+                                    current_sort,
+                                    current_direction,
+                                    status_param=status_param,
+                                ):
+                                    pass
+
+                                with self.sortable_header(
+                                    request,
+                                    "In Status",
+                                    "status_duration",
                                     current_sort,
                                     current_direction,
                                     "center",
@@ -853,76 +895,45 @@ class OrganizationListView:
                                 ):
                                     pass
 
-                            with self.sortable_header(
-                                request,
-                                "Country",
-                                "country",
-                                current_sort,
-                                current_direction,
-                                status_param=status_param,
-                            ):
-                                pass
+                                if not is_review_tab:
+                                    with self.sortable_header(
+                                        request,
+                                        "Risk",
+                                        "risk",
+                                        current_sort,
+                                        current_direction,
+                                        "center",
+                                        status_param=status_param,
+                                    ):
+                                        pass
 
-                            with self.sortable_header(
-                                request,
-                                "Created",
-                                "created",
-                                current_sort,
-                                current_direction,
-                                status_param=status_param,
-                            ):
-                                pass
-
-                            with self.sortable_header(
-                                request,
-                                "In Status",
-                                "status_duration",
-                                current_sort,
-                                current_direction,
-                                "center",
-                                status_param=status_param,
-                            ):
-                                pass
-
-                            # Risk hidden on Review tab — it's already
-                            # encoded in the Priority breakdown tooltip.
-                            if not is_review_tab:
                                 with self.sortable_header(
                                     request,
-                                    "Risk",
-                                    "risk",
+                                    "Balance",
+                                    "total_balance",
                                     current_sort,
                                     current_direction,
-                                    "center",
+                                    "right",
                                     status_param=status_param,
                                 ):
                                     pass
 
-                            with self.sortable_header(
-                                request,
-                                "Balance",
-                                "total_balance",
-                                current_sort,
-                                current_direction,
-                                "right",
-                                status_param=status_param,
-                            ):
-                                pass
+                                with tag.th(
+                                    classes="pr-5 text-right text-[11px] font-medium uppercase tracking-wider text-base-content/45"
+                                ):
+                                    text("")
 
-                            with tag.th(classes="text-right"):
-                                text("Actions")
-
-                    with tag.tbody():
-                        for org in organizations:
-                            with self.organization_row(
-                                request,
-                                org,
-                                signals=signals_by_org.get(org.id),
-                                has_open_case=org.id in open_case_org_ids,
-                                awaiting_reply=org.id in awaiting_reply_org_ids,
-                                link_to_case=selected_open_cases,
-                            ):
-                                pass
+                        with tag.tbody():
+                            for org in organizations:
+                                with self.organization_row(
+                                    request,
+                                    org,
+                                    signals=signals_by_org.get(org.id),
+                                    has_open_case=org.id in open_case_org_ids,
+                                    awaiting_reply=org.id in awaiting_reply_org_ids,
+                                    link_to_case=selected_open_cases,
+                                ):
+                                    pass
 
                 self.pagination_controls(
                     request,

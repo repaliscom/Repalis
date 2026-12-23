@@ -12,7 +12,7 @@ from tagflow import tag, text
 from repalis.config import settings
 from repalis.models import AccountCredit, Organization
 
-from ....components import button, card
+from ....components import card
 
 
 def _get_credit_status(credit: AccountCredit) -> tuple[str, str]:
@@ -24,17 +24,15 @@ def _get_credit_status(credit: AccountCredit) -> tuple[str, str]:
     if credit.expires_at is not None and credit.expires_at <= now:
         return ("Expired", "badge-warning")
     if credit.remaining <= 0:
-        return ("Exhausted", "badge-neutral")
+        return ("Exhausted", "badge-ghost")
     return ("Active", "badge-success")
 
 
 def _format_cents(cents: int) -> str:
-    """Format cents as dollars."""
     return f"${cents / 100:,.2f}"
 
 
 def _format_date(dt: datetime | None) -> str:
-    """Format datetime for display."""
     if dt is None:
         return "—"
     return dt.strftime("%Y-%m-%d %H:%M")
@@ -55,17 +53,53 @@ class AccountSection:
     @contextlib.contextmanager
     def render(self, request: Request) -> Generator[None]:
         """Render the account section."""
+        account = self.org.account
+        basis_points, fixed_cents, subscription_basis_points = account.platform_fee
+        standard_fees = (
+            settings.PLATFORM_FEE_BASIS_POINTS,
+            settings.PLATFORM_FEE_FIXED,
+            settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS,
+        )
+        early_access_fees = (
+            settings.PLATFORM_FEE_BASIS_POINTS_EARLY_ACCESS,
+            settings.PLATFORM_FEE_FIXED_EARLY_ACCESS,
+            settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS_EARLY_ACCESS,
+        )
 
-        with tag.div(classes="space-y-6"):
-            # Account details card
+        state = sa_inspect(self.org)
+        assigned_plan = (
+            self.org.platform_plan if "platform_plan" not in state.unloaded else None
+        )
+        if account.platform_fee_overridden:
+            plan_label = (
+                assigned_plan.name if assigned_plan is not None else "Custom"
+            )
+            plan_tag = "Override"
+        elif assigned_plan is not None:
+            plan_label = assigned_plan.name
+            plan_tag = "Hidden" if assigned_plan.is_custom else None
+        elif account.platform_fee == early_access_fees:
+            plan_label = "Early Member"
+            plan_tag = None
+        elif account.platform_fee != standard_fees:
+            plan_label = "Custom"
+            plan_tag = None
+        else:
+            plan_label = "Default Free"
+            plan_tag = None
+
+        with tag.div(classes="flex flex-col gap-5"):
+            # Account & Commission Card
             with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Account")
-                    with tag.div(classes="flex items-center gap-2"):
-                        with button(
-                            variant="secondary",
-                            size="sm",
+                with tag.div(
+                    classes="mb-5 flex flex-wrap items-center justify-between gap-3"
+                ):
+                    with tag.h2(classes="text-sm font-medium"):
+                        text("Account & Fees")
+                    with tag.div(classes="flex flex-wrap items-center gap-2"):
+                        with tag.button(
+                            type="button",
+                            classes="btn btn-sm h-8 rounded-lg border border-base-200 bg-base-100 px-3 text-xs font-normal text-base-content/85 hover:bg-base-200/60",
                             hx_get=str(
                                 request.url_for(
                                     "organizations:assign_plan",
@@ -75,9 +109,9 @@ class AccountSection:
                             hx_target="#modal",
                         ):
                             text("Assign Plan")
-                        with button(
-                            variant="secondary",
-                            size="sm",
+                        with tag.button(
+                            type="button",
+                            classes="btn btn-sm h-8 rounded-lg border border-base-200 bg-base-100 px-3 text-xs font-normal text-base-content/85 hover:bg-base-200/60",
                             hx_get=str(
                                 request.url_for(
                                     "organizations:edit_fees",
@@ -88,135 +122,117 @@ class AccountSection:
                         ):
                             text("Edit Fees")
                         with tag.a(
-                            href=f"{request.url_for('payouts:list')}?query={self.org.account.id}",
-                            classes="btn btn-secondary btn-sm",
+                            href=f"{request.url_for('payouts:list')}?query={account.id}",
+                            classes="btn btn-sm btn-ghost h-8 rounded-lg border border-base-200 bg-base-100 px-3 text-xs font-normal text-base-content/75 hover:bg-base-200/60",
                         ):
-                            text("View Payouts →")
+                            text("Payouts")
+                            with tag.span(
+                                classes="icon-arrow-right text-[12px] opacity-60"
+                            ):
+                                pass
 
-                account = self.org.account
-                basis_points, fixed_cents, subscription_basis_points = (
-                    account.platform_fee
-                )
-                standard_fees = (
-                    settings.PLATFORM_FEE_BASIS_POINTS,
-                    settings.PLATFORM_FEE_FIXED,
-                    settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS,
-                )
-                early_access_fees = (
-                    settings.PLATFORM_FEE_BASIS_POINTS_EARLY_ACCESS,
-                    settings.PLATFORM_FEE_FIXED_EARLY_ACCESS,
-                    settings.PLATFORM_SUBSCRIPTION_FEE_BASIS_POINTS_EARLY_ACCESS,
-                )
+                # 3-Tile Financial Summary Strip
+                with tag.div(classes="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3"):
+                    with tag.div(
+                        classes="rounded-xl border border-base-200/70 bg-base-200/20 px-4 py-3"
+                    ):
+                        with tag.div(classes="text-[11px] text-base-content/50 mb-1"):
+                            text("Assigned Plan")
+                        with tag.div(classes="flex items-center gap-2"):
+                            with tag.span(classes="text-sm font-medium"):
+                                text(plan_label)
+                            if plan_tag:
+                                with tag.span(
+                                    classes="rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+                                ):
+                                    text(plan_tag)
 
-                with tag.div(classes="space-y-4"):
-                    # Top row: ID + Currency + Plan
-                    with tag.div(classes="grid grid-cols-1 sm:grid-cols-3 gap-4"):
-                        with tag.div():
-                            with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                                text("Account ID")
-                            with tag.div(classes="font-mono text-sm break-all"):
-                                text(str(account.id))
+                    with tag.div(
+                        classes="rounded-xl border border-base-200/70 bg-base-200/20 px-4 py-3"
+                    ):
+                        with tag.div(classes="text-[11px] text-base-content/50 mb-1"):
+                            text("Platform Fee")
+                        with tag.div(
+                            classes="font-mono text-sm font-medium tabular-nums"
+                        ):
+                            text(
+                                f"{basis_points / 100:.2f}% + {_format_cents(fixed_cents)}"
+                            )
 
-                        with tag.div():
-                            with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                                text("Currency")
-                            with tag.div(classes="font-semibold uppercase"):
-                                text(account.currency or "N/A")
+                    with tag.div(
+                        classes="rounded-xl border border-base-200/70 bg-base-200/20 px-4 py-3"
+                    ):
+                        with tag.div(classes="text-[11px] text-base-content/50 mb-1"):
+                            text("Subscription Fee")
+                        with tag.div(
+                            classes="font-mono text-sm font-medium tabular-nums"
+                        ):
+                            text(f"{subscription_basis_points / 100:.2f}%")
 
-                        with tag.div():
-                            with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                                text("Assigned Plan")
-                            with tag.div(classes="flex items-center gap-2 font-semibold"):
-                                state = sa_inspect(self.org)
-                                assigned_plan = (
-                                    self.org.platform_plan
-                                    if "platform_plan" not in state.unloaded
-                                    else None
+                # Clean Hairline Details
+                with tag.dl(classes="divide-y divide-base-200/60 text-xs"):
+                    with tag.div(
+                        classes="flex items-center justify-between gap-4 py-2.5"
+                    ):
+                        with tag.dt(classes="text-base-content/50"):
+                            text("Account ID")
+                        with tag.dd(classes="truncate font-mono text-base-content/80"):
+                            text(str(account.id))
+
+                    with tag.div(
+                        classes="flex items-center justify-between gap-4 py-2.5"
+                    ):
+                        with tag.dt(classes="text-base-content/50"):
+                            text("Currency")
+                        with tag.dd(
+                            classes="font-mono uppercase text-base-content/85"
+                        ):
+                            text(account.currency or "N/A")
+
+                    with tag.div(
+                        classes="flex items-center justify-between gap-4 py-2.5"
+                    ):
+                        with tag.dt(classes="text-base-content/50"):
+                            text("Processor Fees Applicable")
+                        with tag.dd(classes="inline-flex items-center gap-1.5"):
+                            dot_cls = (
+                                "bg-success"
+                                if account.processor_fees_applicable
+                                else "bg-base-content/30"
+                            )
+                            with tag.span(
+                                classes=f"h-1.5 w-1.5 rounded-full {dot_cls}"
+                            ):
+                                pass
+                            with tag.span(classes="text-base-content/85"):
+                                text(
+                                    "Yes"
+                                    if account.processor_fees_applicable
+                                    else "No"
                                 )
-                                if account.platform_fee_overridden:
-                                    text(
-                                        assigned_plan.name
-                                        if assigned_plan is not None
-                                        else "Custom"
-                                    )
-                                    with tag.span(classes="badge badge-warning badge-sm"):
-                                        text("Manual Override")
-                                elif assigned_plan is not None:
-                                    text(assigned_plan.name)
-                                    if assigned_plan.is_custom:
-                                        with tag.span(classes="badge badge-warning badge-sm"):
-                                            text("Hidden")
-                                elif account.platform_fee == early_access_fees:
-                                    text("Early Member")
-                                elif account.platform_fee != standard_fees:
-                                    text("Custom")
-                                else:
-                                    text("Default Free")
 
-                    # Fees row
-                    with tag.div(classes="pt-4 border-t border-base-300"):
-                        with tag.div(classes="grid grid-cols-3 gap-4"):
-                            with tag.div():
-                                with tag.div(
-                                    classes="text-sm text-base-content/60 mb-1"
-                                ):
-                                    text("Processor Fees Applicable")
-                                if account.processor_fees_applicable:
-                                    with tag.span(classes="badge badge-success"):
-                                        text("Yes")
-                                else:
-                                    with tag.span(classes="badge badge-neutral"):
-                                        text("No")
+                    with tag.div(
+                        classes="flex items-center justify-between gap-4 py-2.5"
+                    ):
+                        with tag.dt(classes="text-base-content/50"):
+                            text("Payout Transaction Delay")
+                        with tag.dd(classes="font-mono text-base-content/85"):
+                            text(format_timedelta(account.payout_transaction_delay))
 
-                            with tag.div():
-                                with tag.div(
-                                    classes="text-sm text-base-content/60 mb-1"
-                                ):
-                                    text("Platform Fee Rate")
-                                with tag.div(classes="flex items-center gap-2 font-semibold"):
-                                    text(
-                                        f"{basis_points / 100:.2f}% + {_format_cents(fixed_cents)}"
-                                    )
-                                    if account.platform_fee == early_access_fees:
-                                        with tag.span(
-                                            classes="badge badge-info badge-sm"
-                                        ):
-                                            text("Early Member")
-                                    elif account.platform_fee != standard_fees:
-                                        with tag.span(
-                                            classes="badge badge-success badge-sm"
-                                        ):
-                                            text("Custom")
-
-                            with tag.div():
-                                with tag.div(
-                                    classes="text-sm text-base-content/60 mb-1"
-                                ):
-                                    text("Subscription Fee Rate")
-                                with tag.div(classes="font-semibold"):
-                                    text(f"{subscription_basis_points / 100:.2f}%")
-
-                            # Payout Transaction Delay - span both columns
-                            with tag.div(classes="col-span-2"):
-                                with tag.div(
-                                    classes="text-sm text-base-content/60 mb-1"
-                                ):
-                                    text("Payout Transaction Delay")
-                                with tag.div(classes="font-semibold"):
-                                    text(
-                                        format_timedelta(
-                                            account.payout_transaction_delay
-                                        )
-                                    )
-
-            # Fee Credits section (only if account exists)
+            # Fee Credits Card
             with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Fee Credits")
-                    with button(
-                        variant="primary",
-                        size="sm",
+                with tag.div(classes="mb-4 flex items-center justify-between gap-3"):
+                    with tag.div(classes="flex items-center gap-3"):
+                        with tag.h2(classes="text-sm font-medium"):
+                            text("Fee Credits")
+                        with tag.span(
+                            classes="rounded-md border border-base-200 bg-base-200/30 px-2 py-0.5 font-mono text-xs font-medium text-success tabular-nums"
+                        ):
+                            text(f"{_format_cents(self.available_balance)} available")
+
+                    with tag.button(
+                        type="button",
+                        classes="btn btn-sm btn-primary h-8 rounded-lg px-3 text-xs font-medium",
                         hx_get=str(
                             request.url_for(
                                 "organizations:grant_credit",
@@ -227,64 +243,71 @@ class AccountSection:
                     ):
                         text("Grant Credit")
 
-                # Available balance
-                with tag.div(classes="mb-4 p-4 bg-base-200 rounded-lg"):
-                    with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                        text("Available Balance")
-                    with tag.div(classes="text-2xl font-bold text-success"):
-                        text(_format_cents(self.available_balance))
-
-                # Credits table
                 if self.credits:
-                    with tag.div(classes="overflow-x-auto"):
-                        with tag.table(classes="table table-sm"):
+                    with tag.div(
+                        classes="overflow-x-auto rounded-xl border border-base-200/70"
+                    ):
+                        with tag.table(classes="table table-sm w-full"):
                             with tag.thead():
-                                with tag.tr():
-                                    with tag.th():
+                                with tag.tr(
+                                    classes="border-b border-base-200/70 text-[11px] uppercase tracking-wider text-base-content/45"
+                                ):
+                                    with tag.th(classes="font-medium pl-4"):
                                         text("Status")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium"):
                                         text("Title")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium text-right"):
                                         text("Amount")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium text-right"):
                                         text("Used")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium text-right"):
                                         text("Remaining")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium"):
                                         text("Granted")
-                                    with tag.th():
+                                    with tag.th(classes="font-medium"):
                                         text("Expires")
-                                    with tag.th():
-                                        text("Actions")
+                                    with tag.th(classes="font-medium text-right pr-4"):
+                                        text("")
                             with tag.tbody():
                                 for credit in self.credits:
                                     status_label, badge_class = _get_credit_status(
                                         credit
                                     )
-                                    with tag.tr():
-                                        with tag.td():
+                                    with tag.tr(
+                                        classes="border-b border-base-200/60 last:border-0"
+                                    ):
+                                        with tag.td(classes="pl-4"):
                                             with tag.span(
-                                                classes=f"badge {badge_class}"
+                                                classes=f"badge badge-xs {badge_class}"
                                             ):
                                                 text(status_label)
-                                        with tag.td():
+                                        with tag.td(classes="text-xs font-medium"):
                                             text(credit.title)
-                                        with tag.td():
+                                        with tag.td(
+                                            classes="text-right font-mono text-xs tabular-nums"
+                                        ):
                                             text(_format_cents(credit.amount))
-                                        with tag.td():
+                                        with tag.td(
+                                            classes="text-right font-mono text-xs text-base-content/60 tabular-nums"
+                                        ):
                                             text(_format_cents(credit.used))
-                                        with tag.td(classes="font-semibold"):
+                                        with tag.td(
+                                            classes="text-right font-mono text-xs font-medium tabular-nums"
+                                        ):
                                             text(_format_cents(credit.remaining))
-                                        with tag.td(classes="text-xs"):
+                                        with tag.td(
+                                            classes="font-mono text-[11px] text-base-content/55"
+                                        ):
                                             text(_format_date(credit.granted_at))
-                                        with tag.td(classes="text-xs"):
+                                        with tag.td(
+                                            classes="font-mono text-[11px] text-base-content/55"
+                                        ):
                                             text(_format_date(credit.expires_at))
-                                        with tag.td():
+                                        with tag.td(classes="pr-4 text-right"):
                                             if status_label == "Active":
-                                                with button(
-                                                    variant="error",
-                                                    size="sm",
-                                                    ghost=True,
+                                                with tag.button(
+                                                    type="button",
+                                                    classes="text-xs text-error/80 hover:text-error cursor-pointer",
                                                     hx_get=str(
                                                         request.url_for(
                                                             "organizations:revoke_credit",
@@ -296,18 +319,24 @@ class AccountSection:
                                                 ):
                                                     text("Revoke")
                                             else:
-                                                text("—")
+                                                with tag.span(
+                                                    classes="text-base-content/30"
+                                                ):
+                                                    text("—")
 
-                                    # Notes row if present
                                     if credit.notes:
-                                        with tag.tr(classes="bg-base-200/50"):
+                                        with tag.tr(
+                                            classes="border-b border-base-200/60 bg-base-200/20"
+                                        ):
                                             with tag.td(
                                                 colspan="8",
-                                                classes="text-xs text-base-content/60 italic",
+                                                classes="pl-4 py-2 text-[11px] text-base-content/55",
                                             ):
                                                 text(f"Note: {credit.notes}")
                 else:
-                    with tag.div(classes="text-center py-4 text-base-content/60"):
-                        text("No credits granted yet")
+                    with tag.div(
+                        classes="py-6 text-center text-xs text-base-content/45"
+                    ):
+                        text("No credits granted yet.")
 
             yield

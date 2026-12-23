@@ -11,435 +11,200 @@ from repalis.models import Organization
 from repalis.models.organization import CAPABILITY_METADATA, STATUS_CAPABILITIES
 
 from .... import formatters
-from ....components import button, card
+from ....components import card
 
 
 class SettingsSection:
-    """Render the settings section with configuration options."""
+    """Render the settings section grouped into clean executive cards."""
 
     def __init__(self, organization: Organization):
         self.org = organization
 
+    @staticmethod
+    def _edit_link(url: str, label: str = "Edit") -> None:
+        with tag.button(
+            type="button",
+            classes="text-xs text-base-content/55 transition-colors hover:text-base-content cursor-pointer",
+            hx_get=url,
+            hx_target="#modal",
+        ):
+            text(label)
+
     @contextlib.contextmanager
     def render(self, request: Request) -> Generator[None]:
         """Render the settings section."""
+        invoice_numbering = self.org.order_settings.get(
+            "invoice_numbering", "organization"
+        )
+        numbering_label = (
+            "Organization-wide"
+            if invoice_numbering == "organization"
+            else "Per-customer"
+        )
+        require_3ds = self.org.checkout_require_3ds
 
-        with tag.div(classes="space-y-6"):
-            # Basic settings card
+        with tag.div(classes="flex flex-col gap-5"):
+            # 1. General & Billing Configuration (unified hairline sheet)
             with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Basic Settings")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit", organization_id=self.org.id
-                            )
-                        ),
-                        hx_target="#modal",
+                with tag.h2(classes="text-sm font-medium mb-2"):
+                    text("Configuration")
+
+                with tag.div(classes="divide-y divide-base-200/60 text-xs"):
+                    # Basic
+                    with tag.div(
+                        classes="flex flex-wrap items-center justify-between gap-3 py-3.5"
                     ):
-                        text("Edit")
-
-                with tag.div(classes="space-y-4"):
-                    with tag.div(classes="grid grid-cols-2 gap-4"):
-                        with tag.div():
-                            with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                                text("Name")
-                            with tag.div(classes="font-semibold"):
-                                text(self.org.name)
-
-                        with tag.div():
-                            with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                                text("Slug")
-                            with tag.div(classes="font-mono text-sm"):
-                                text(self.org.slug)
-
-                    with tag.div():
-                        with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                            text("Customer Invoice Prefix")
-                        with tag.div(classes="font-mono text-sm"):
-                            text(self.org.customer_invoice_prefix)
-
-            # Order settings card
-            with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Order Settings")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit_order_settings",
-                                organization_id=self.org.id,
-                            )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Edit")
-
-                with tag.div(classes="space-y-4"):
-                    with tag.div():
-                        with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                            text("Invoice Numbering")
-                        with tag.div(classes="text-sm"):
-                            invoice_numbering = self.org.order_settings.get(
-                                "invoice_numbering", "organization"
-                            )
-                            numbering_label = (
-                                "Organization-wide"
-                                if invoice_numbering == "organization"
-                                else "Per-customer"
-                            )
-                            text(numbering_label)
-
-            # Checkout settings card
-            with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Checkout Settings")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit_checkout_settings",
-                                organization_id=self.org.id,
-                            )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Edit")
-
-                with tag.div(classes="space-y-2"):
-                    require_3ds = self.org.checkout_require_3ds
-
-                    with tag.div(classes="flex items-center gap-2"):
-                        # Status indicator
-                        status_class = "bg-success" if require_3ds else "bg-base-300"
-                        with tag.div(classes=f"w-2 h-2 rounded-full {status_class}"):
-                            pass
-                        with tag.div(classes="text-sm"):
-                            text("Require 3DS")
-                        with tag.div(classes="text-xs text-base-content/60 ml-auto"):
-                            text("Enabled" if require_3ds else "Disabled")
-
-            # Dispute settings card, for organizations working disputes
-            if self.org.feature_settings.get("disputes_enabled", False):
-                with card(bordered=True):
-                    with tag.div(classes="flex items-center justify-between mb-4"):
-                        with tag.h2(classes="text-lg font-bold"):
-                            text("Dispute Settings")
-
-                    threshold = self.org.dispute_auto_accept_below_amount
-                    with tag.div():
-                        with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                            text("Auto-accept below")
-                        with tag.div(classes="text-sm"):
-                            if threshold is None:
-                                text("Off")
-                            elif not self.org.is_dispute_auto_accept_enabled:
+                        with tag.div(classes="flex flex-col gap-0.5"):
+                            with tag.span(classes="text-base-content/50"):
+                                text("Identity & Invoice Prefix")
+                            with tag.span(classes="font-mono text-base-content/90"):
                                 text(
-                                    f"{formatters.currency(threshold, 'usd')} (flag off)"
+                                    f"{self.org.name} · {self.org.slug} · {self.org.customer_invoice_prefix}"
                                 )
-                            else:
-                                text(formatters.currency(threshold, "usd"))
-
-            with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Catalog Limits")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit_catalog_limits",
-                                organization_id=self.org.id,
-                            )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Edit")
-                with tag.div(classes="space-y-2"):
-                    with tag.div():
-                        text(f"Products: {self.org.products_limit}")
-                    with tag.div():
-                        text(f"Benefits: {self.org.benefits_limit}")
-
-            # Rate limit group card
-            with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Rate Limit Group")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit_rate_limit_group",
-                                organization_id=self.org.id,
-                            )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Edit")
-
-                with tag.div(classes="space-y-4"):
-                    with tag.div():
-                        with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                            text("Group")
-                        with tag.div(classes="text-sm"):
-                            text(self.org.rate_limit_group.value.title())
-
-            # Account settings card
-            with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Account Settings")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit_account_settings",
-                                organization_id=self.org.id,
-                            )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Edit")
-
-                with tag.div(classes="space-y-4"):
-                    with tag.div():
-                        with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                            text("Payout Transaction Delay")
-                        with tag.div(classes="font-semibold"):
-                            text(
-                                format_timedelta(
-                                    self.org.account.payout_transaction_delay
+                        self._edit_link(
+                            str(
+                                request.url_for(
+                                    "organizations:edit", organization_id=self.org.id
                                 )
                             )
+                        )
 
-            # Feature flags card
-            with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Feature Flags")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit_features",
-                                organization_id=self.org.id,
-                            )
-                        ),
-                        hx_target="#modal",
+                    # Orders
+                    with tag.div(
+                        classes="flex flex-wrap items-center justify-between gap-3 py-3.5"
                     ):
-                        text("Edit")
-
-                with tag.div(classes="space-y-2"):
-                    # Import OrganizationFeatureSettings to iterate over feature flags
-                    from repalis.organization.schemas import OrganizationFeatureSettings
-
-                    feature_settings = self.org.feature_settings or {}
-                    if feature_settings:
-                        for (
-                            field_name,
-                            field_info,
-                        ) in OrganizationFeatureSettings.model_fields.items():
-                            if field_info.annotation is not bool:
-                                continue
-                            enabled = feature_settings.get(field_name, False)
-                            label = field_name.replace("_", " ").title()
-
-                            with tag.div(classes="flex items-center gap-2"):
-                                # Status indicator
-                                status_class = (
-                                    "bg-success" if enabled else "bg-base-300"
+                        with tag.div(classes="flex flex-col gap-0.5"):
+                            with tag.span(classes="text-base-content/50"):
+                                text("Invoice Numbering")
+                            with tag.span(classes="text-base-content/90"):
+                                text(numbering_label)
+                        self._edit_link(
+                            str(
+                                request.url_for(
+                                    "organizations:edit_order_settings",
+                                    organization_id=self.org.id,
                                 )
-                                with tag.div(
-                                    classes=f"w-2 h-2 rounded-full {status_class}"
+                            )
+                        )
+
+                    # Checkout 3DS
+                    with tag.div(
+                        classes="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                    ):
+                        with tag.div(classes="flex flex-col gap-0.5"):
+                            with tag.span(classes="text-base-content/50"):
+                                text("Checkout 3DS Enforcement")
+                            with tag.span(
+                                classes="inline-flex items-center gap-1.5 text-base-content/90"
+                            ):
+                                dot = (
+                                    "bg-success"
+                                    if require_3ds
+                                    else "bg-base-content/30"
+                                )
+                                with tag.span(
+                                    classes=f"h-1.5 w-1.5 rounded-full {dot}"
                                 ):
                                     pass
-                                with tag.div(classes="text-sm"):
-                                    text(label)
-                                with tag.div(
-                                    classes="text-xs text-base-content/60 ml-auto"
-                                ):
-                                    text("Enabled" if enabled else "Disabled")
-                    else:
-                        with tag.div(
-                            classes="text-sm text-base-content/60 text-center py-4"
-                        ):
-                            text("No feature flags configured")
-
-            # Organization details card
-            with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Organization Details")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit_details",
-                                organization_id=self.org.id,
+                                text("Enabled" if require_3ds else "Disabled")
+                        self._edit_link(
+                            str(
+                                request.url_for(
+                                    "organizations:edit_checkout_settings",
+                                    organization_id=self.org.id,
+                                )
                             )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Edit")
+                        )
 
-                with tag.div(classes="space-y-4"):
-                    # Website
-                    if self.org.website:
-                        with tag.div():
-                            with tag.div(classes="text-sm font-semibold mb-2"):
-                                text("Website")
-                            with tag.div(classes="text-sm text-base-content/80"):
-                                with tag.a(
-                                    href=str(self.org.website),
-                                    target="_blank",
-                                    rel="noopener noreferrer",
-                                    classes="link link-primary",
-                                ):
-                                    text(str(self.org.website))
-
-                    # Email
-                    with tag.div():
-                        with tag.div(classes="text-sm font-semibold mb-2"):
-                            text("Email")
-                        with tag.div(classes="text-sm text-base-content/80"):
-                            text(self.org.email or "Not set")
-
-                    if hasattr(self.org, "details") and self.org.details:
-                        details = self.org.details
-
-                        if details.get("about"):
-                            with tag.div():
-                                with tag.div(classes="text-sm font-semibold mb-2"):
-                                    text("About")
-                                with tag.div(
-                                    classes="text-sm text-base-content/80 whitespace-pre-wrap"
-                                ):
-                                    text(details["about"])
-
-                        if details.get("product_description"):
-                            with tag.div():
-                                with tag.div(classes="text-sm font-semibold mb-2"):
-                                    text("Product Description")
-                                with tag.div(
-                                    classes="text-sm text-base-content/80 whitespace-pre-wrap"
-                                ):
-                                    text(details["product_description"])
-
-                        if details.get("selling_categories"):
-                            with tag.div():
-                                with tag.div(classes="text-sm font-semibold mb-2"):
-                                    text("Selling Categories")
-                                with tag.ul(
-                                    classes="text-sm text-base-content/80 list-disc list-inside"
-                                ):
-                                    for category in details.get(
-                                        "selling_categories", []
-                                    ):
-                                        with tag.li():
-                                            text(category)
-
-                        if details.get("pricing_models"):
-                            with tag.div():
-                                with tag.div(classes="text-sm font-semibold mb-2"):
-                                    text("Pricing Models")
-                                with tag.ul(
-                                    classes="text-sm text-base-content/80 list-disc list-inside"
-                                ):
-                                    for model in details.get("pricing_models", []):
-                                        with tag.li():
-                                            text(model)
-
-                        if details.get("intended_use"):
-                            with tag.div():
-                                with tag.div(classes="text-sm font-semibold mb-2"):
-                                    text("Intended Use")
-                                with tag.div(
-                                    classes="text-sm text-base-content/80 whitespace-pre-wrap"
-                                ):
-                                    text(details["intended_use"])
-                    else:
-                        with tag.div(
-                            classes="text-sm text-base-content/60 text-center py-4"
-                        ):
-                            text("No details provided")
-
-            # Social media links card
-            with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Social Media Links")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit_socials",
-                                organization_id=self.org.id,
+                    # Disputes (conditional)
+                    if self.org.feature_settings.get("disputes_enabled", False):
+                        threshold = self.org.dispute_auto_accept_below_amount
+                        if threshold is None:
+                            dispute_val = "Off"
+                        elif not self.org.is_dispute_auto_accept_enabled:
+                            dispute_val = (
+                                f"{formatters.currency(threshold, 'usd')} (flag off)"
                             )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Edit")
+                        else:
+                            dispute_val = formatters.currency(threshold, "usd")
+                        with tag.div(
+                            classes="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                        ):
+                            with tag.div(classes="flex flex-col gap-0.5"):
+                                with tag.span(classes="text-base-content/50"):
+                                    text("Dispute Auto-Accept Threshold")
+                                with tag.span(classes="font-mono text-base-content/90"):
+                                    text(dispute_val)
 
-                socials = self.org.socials or []
-                if socials:
-                    with tag.div(classes="space-y-3"):
-                        for social in socials:
-                            platform = social.get("platform", "").title()
-                            url = social.get("url", "")
-                            if platform and url:
-                                with tag.div(
-                                    classes="flex items-center justify-between py-1.5"
-                                ):
-                                    with tag.span(
-                                        classes="text-sm font-medium capitalize"
-                                    ):
-                                        text(platform)
-                                    with tag.a(
-                                        href=url,
-                                        target="_blank",
-                                        rel="noopener noreferrer",
-                                        classes="text-sm link link-primary truncate max-w-xs",
-                                    ):
-                                        text(url)
-                else:
+                    # Catalog Limits
                     with tag.div(
-                        classes="text-sm text-base-content/60 text-center py-4"
+                        classes="flex flex-wrap items-center justify-between gap-3 py-3.5"
                     ):
-                        text("No social media links configured")
+                        with tag.div(classes="flex flex-col gap-0.5"):
+                            with tag.span(classes="text-base-content/50"):
+                                text("Catalog Limits")
+                            with tag.span(classes="font-mono text-base-content/90"):
+                                text(
+                                    f"{self.org.products_limit} products · {self.org.benefits_limit} benefits"
+                                )
+                        self._edit_link(
+                            str(
+                                request.url_for(
+                                    "organizations:edit_catalog_limits",
+                                    organization_id=self.org.id,
+                                )
+                            )
+                        )
 
-            # Capabilities card
+                    # Rate Limit Group
+                    with tag.div(
+                        classes="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                    ):
+                        with tag.div(classes="flex flex-col gap-0.5"):
+                            with tag.span(classes="text-base-content/50"):
+                                text("Rate Limit Group")
+                            with tag.span(classes="text-base-content/90"):
+                                text(self.org.rate_limit_group.value.title())
+                        self._edit_link(
+                            str(
+                                request.url_for(
+                                    "organizations:edit_rate_limit_group",
+                                    organization_id=self.org.id,
+                                )
+                            )
+                        )
+
+                    # Payout Transaction Delay
+                    with tag.div(
+                        classes="flex flex-wrap items-center justify-between gap-3 py-3.5"
+                    ):
+                        with tag.div(classes="flex flex-col gap-0.5"):
+                            with tag.span(classes="text-base-content/50"):
+                                text("Payout Transaction Delay")
+                            with tag.span(classes="font-mono text-base-content/90"):
+                                text(
+                                    format_timedelta(
+                                        self.org.account.payout_transaction_delay
+                                    )
+                                )
+                        self._edit_link(
+                            str(
+                                request.url_for(
+                                    "organizations:edit_account_settings",
+                                    organization_id=self.org.id,
+                                )
+                            )
+                        )
+
+            # 2. Capabilities Card
             with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Capabilities")
+                with tag.h2(classes="text-sm font-medium mb-2"):
+                    text("Capabilities")
 
                 current_caps = self.org.capabilities
                 status_defaults = STATUS_CAPABILITIES[self.org.status]
 
-                with tag.div(classes="space-y-3"):
+                with tag.div(classes="divide-y divide-base-200/60"):
                     for capability_key, (
                         label,
                         description,
@@ -458,69 +223,238 @@ class SettingsSection:
                             )
                         )
 
-                        with tag.div(classes="flex items-center justify-between gap-4"):
-                            with tag.div(classes="flex-1"):
-                                with tag.div(
-                                    classes=(
-                                        "flex items-center gap-2 font-semibold text-sm"
+                        with tag.div(
+                            classes="flex items-center justify-between gap-4 py-3"
+                        ):
+                            with tag.div(classes="min-w-0 flex-1"):
+                                with tag.div(classes="flex items-center gap-2"):
+                                    dot = (
+                                        "bg-success"
+                                        if enabled
+                                        else "bg-base-content/30"
                                     )
-                                ):
-                                    status_dot = (
-                                        "bg-success" if enabled else "bg-base-300"
-                                    )
-                                    with tag.div(
-                                        classes=f"w-2 h-2 rounded-full {status_dot}"
+                                    with tag.span(
+                                        classes=f"h-1.5 w-1.5 rounded-full {dot}"
                                     ):
                                         pass
-                                    text(label)
+                                    with tag.span(classes="text-xs font-medium"):
+                                        text(label)
                                     if is_overridden:
                                         with tag.span(
-                                            classes="badge badge-ghost badge-sm ml-1"
+                                            classes="rounded-md bg-base-200 px-1.5 py-0.5 text-[10px] text-base-content/60"
                                         ):
                                             text("overridden")
-                                with tag.div(
-                                    classes="text-xs text-base-content/60 mt-1"
+                                with tag.p(
+                                    classes="mt-0.5 text-[11px] text-base-content/50"
                                 ):
                                     text(description)
 
-                            with button(
-                                variant="secondary",
-                                size="sm",
-                                ghost=True,
+                            toggle_cls = (
+                                "btn btn-sm btn-ghost h-7 rounded-lg border border-base-200 px-2.5 text-xs font-normal text-base-content/75 hover:bg-base-200/60"
+                                if enabled
+                                else "btn btn-sm btn-ghost h-7 rounded-lg border border-base-200 px-2.5 text-xs font-normal text-base-content/75 hover:bg-base-200/60"
+                            )
+                            with tag.button(
+                                type="button",
+                                classes=toggle_cls,
                                 hx_get=modal_url,
                                 hx_target="#modal",
                             ):
                                 text("Disable" if enabled else "Enable")
 
-            # Danger zone card
-            with card(bordered=True, classes="border-error/20 bg-error/5"):
-                with tag.h2(classes="text-lg font-bold mb-4 text-error"):
-                    text("Danger Zone")
+            # 3. Feature Flags Card
+            with card(bordered=True):
+                with tag.div(classes="mb-3 flex items-center justify-between"):
+                    with tag.h2(classes="text-sm font-medium"):
+                        text("Feature Flags")
+                    self._edit_link(
+                        str(
+                            request.url_for(
+                                "organizations:edit_features",
+                                organization_id=self.org.id,
+                            )
+                        )
+                    )
 
-                with tag.div(classes="space-y-3"):
-                    # Delete Organization
-                    with tag.div(classes="flex items-center justify-between"):
-                        with tag.div():
-                            with tag.div(classes="font-semibold text-sm"):
-                                text("Delete Organization")
-                            with tag.div(classes="text-xs text-base-content/60"):
-                                text(
-                                    "Permanently delete this organization and all associated data"
-                                )
+                from repalis.organization.schemas import OrganizationFeatureSettings
 
-                        with button(
-                            variant="error",
-                            size="sm",
-                            outline=True,
-                            hx_get=str(
+                feature_settings = self.org.feature_settings or {}
+                if feature_settings:
+                    with tag.div(
+                        classes="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                    ):
+                        for (
+                            field_name,
+                            field_info,
+                        ) in OrganizationFeatureSettings.model_fields.items():
+                            if field_info.annotation is not bool:
+                                continue
+                            enabled = feature_settings.get(field_name, False)
+                            label = field_name.replace("_", " ").title()
+                            dot = (
+                                "bg-success" if enabled else "bg-base-content/30"
+                            )
+                            with tag.div(
+                                classes="flex items-center justify-between rounded-xl border border-base-200/60 bg-base-200/15 px-3 py-2 text-xs"
+                            ):
+                                with tag.span(
+                                    classes="flex items-center gap-2 text-base-content/80"
+                                ):
+                                    with tag.span(
+                                        classes=f"h-1.5 w-1.5 rounded-full {dot}"
+                                    ):
+                                        pass
+                                    text(label)
+                                with tag.span(
+                                    classes="text-[11px] text-base-content/45"
+                                ):
+                                    text("On" if enabled else "Off")
+                else:
+                    with tag.p(classes="py-3 text-xs text-base-content/45"):
+                        text("No feature flags configured.")
+
+            # 4. Organization Details & Socials Card
+            with card(bordered=True):
+                with tag.div(classes="mb-4 flex items-center justify-between"):
+                    with tag.h2(classes="text-sm font-medium"):
+                        text("Organization Details")
+                    with tag.div(classes="flex items-center gap-4"):
+                        self._edit_link(
+                            str(
                                 request.url_for(
-                                    "organizations:delete_dialog",
+                                    "organizations:edit_details",
                                     organization_id=self.org.id,
                                 )
                             ),
-                            hx_target="#modal",
+                            "Edit Details",
+                        )
+                        self._edit_link(
+                            str(
+                                request.url_for(
+                                    "organizations:edit_socials",
+                                    organization_id=self.org.id,
+                                )
+                            ),
+                            "Edit Socials",
+                        )
+
+                with tag.div(classes="space-y-4 text-xs"):
+                    with tag.div(classes="grid grid-cols-1 gap-4 sm:grid-cols-2"):
+                        with tag.div():
+                            with tag.div(
+                                classes="mb-1 text-[11px] uppercase tracking-wider text-base-content/45"
+                            ):
+                                text("Website")
+                            if self.org.website:
+                                with tag.a(
+                                    href=str(self.org.website),
+                                    target="_blank",
+                                    rel="noopener noreferrer",
+                                    classes="text-base-content/90 hover:underline break-all",
+                                ):
+                                    text(str(self.org.website))
+                            else:
+                                with tag.span(classes="text-base-content/35"):
+                                    text("Not set")
+
+                        with tag.div():
+                            with tag.div(
+                                classes="mb-1 text-[11px] uppercase tracking-wider text-base-content/45"
+                            ):
+                                text("Email")
+                            with tag.span(classes="font-mono text-base-content/85"):
+                                text(self.org.email or "Not set")
+
+                    if hasattr(self.org, "details") and self.org.details:
+                        details = self.org.details
+
+                        for key, label in (
+                            ("about", "About"),
+                            ("product_description", "Product Description"),
+                            ("intended_use", "Intended Use"),
                         ):
-                            text("Delete")
+                            if details.get(key):
+                                with tag.div():
+                                    with tag.div(
+                                        classes="mb-1 text-[11px] uppercase tracking-wider text-base-content/45"
+                                    ):
+                                        text(label)
+                                    with tag.div(
+                                        classes="whitespace-pre-wrap leading-relaxed text-base-content/80"
+                                    ):
+                                        text(details[key])
+
+                        for list_key, list_label in (
+                            ("selling_categories", "Selling Categories"),
+                            ("pricing_models", "Pricing Models"),
+                        ):
+                            items = details.get(list_key) or []
+                            if items:
+                                with tag.div():
+                                    with tag.div(
+                                        classes="mb-1.5 text-[11px] uppercase tracking-wider text-base-content/45"
+                                    ):
+                                        text(list_label)
+                                    with tag.div(classes="flex flex-wrap gap-1.5"):
+                                        for item in items:
+                                            with tag.span(
+                                                classes="rounded-md border border-base-200 bg-base-200/30 px-2 py-0.5 text-[11px] text-base-content/80"
+                                            ):
+                                                text(str(item))
+
+                    socials = self.org.socials or []
+                    if socials:
+                        with tag.div(
+                            classes="border-t border-base-200/60 pt-3.5"
+                        ):
+                            with tag.div(
+                                classes="mb-2 text-[11px] uppercase tracking-wider text-base-content/45"
+                            ):
+                                text("Socials")
+                            with tag.div(classes="divide-y divide-base-200/60"):
+                                for social in socials:
+                                    platform = social.get("platform", "").title()
+                                    url = social.get("url", "")
+                                    if platform and url:
+                                        with tag.div(
+                                            classes="flex items-center justify-between py-2"
+                                        ):
+                                            with tag.span(
+                                                classes="text-base-content/60 capitalize"
+                                            ):
+                                                text(platform)
+                                            with tag.a(
+                                                href=url,
+                                                target="_blank",
+                                                rel="noopener noreferrer",
+                                                classes="truncate max-w-xs font-mono text-base-content/85 hover:underline",
+                                            ):
+                                                text(url)
+
+            # 5. Danger Zone Card
+            with card(bordered=True, classes="border-error/25 bg-error/[0.03]"):
+                with tag.div(
+                    classes="flex flex-wrap items-center justify-between gap-4"
+                ):
+                    with tag.div(classes="flex flex-col gap-0.5"):
+                        with tag.h2(classes="text-sm font-medium text-error"):
+                            text("Delete Organization")
+                        with tag.p(classes="text-xs text-base-content/55"):
+                            text(
+                                "Permanently delete this organization and all associated data."
+                            )
+                    with tag.button(
+                        type="button",
+                        classes="btn btn-sm btn-ghost h-8 rounded-lg border border-error/30 px-3.5 text-xs font-normal text-error hover:border-error/50 hover:bg-error/10",
+                        hx_get=str(
+                            request.url_for(
+                                "organizations:delete_dialog",
+                                organization_id=self.org.id,
+                            )
+                        ),
+                        hx_target="#modal",
+                    ):
+                        text("Delete")
 
             yield
 
