@@ -1395,4 +1395,57 @@ describe('CheckoutForm', () => {
       ).toBeInTheDocument()
     })
   })
+
+  describe('Razorpay checkout form and gateway switcher', () => {
+    it('renders RazorpayCheckoutForm when payment_processor is "razorpay"', () => {
+      const checkout = createCheckout({
+        payment_processor: 'razorpay',
+        payment_processor_metadata: {
+          key_id: 'rzp_test_123',
+        },
+      })
+
+      render(
+        <FormWrapper
+          checkout={checkout}
+          {...defaultProps}
+          themePreset={{ stripe: {} } as ThemingPresetProps}
+          locale="en"
+        />,
+      )
+
+      expect(screen.getByText('Pay securely via Razorpay')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Pay now' })).toBeEnabled()
+    })
+
+    it('renders gateway switcher when multiple gateways are available', async () => {
+      const update = vi.fn(async () => createCheckout())
+      const checkout = createCheckout({
+        payment_processor: 'stripe',
+        payment_processor_metadata: {
+          publishable_key: 'pk_test_123',
+          available_payment_processors: 'stripe,razorpay',
+        },
+      })
+
+      render(
+        <FormWrapper
+          checkout={checkout}
+          {...defaultProps}
+          update={update}
+          themePreset={{ stripe: {} } as ThemingPresetProps}
+          locale="en"
+        />,
+      )
+
+      const razorpayBtn = screen.getByRole('button', {
+        name: /Razorpay/i,
+      })
+      expect(razorpayBtn).toBeInTheDocument()
+      await act(async () => {
+        fireEvent.click(razorpayBtn)
+      })
+      expect(update).toHaveBeenCalledWith({ payment_processor: 'razorpay' })
+    })
+  })
 })

@@ -56,6 +56,46 @@ const CONTACT_FIELDS = new Set<string>(['customer_email', 'customer_name'])
 const isContactOnly = (data: schemas['CheckoutUpdatePublic']) =>
   Object.keys(data).every((field) => CONTACT_FIELDS.has(field))
 
+interface RazorpayHandlerResponse {
+  razorpay_payment_id: string
+  razorpay_order_id: string
+  razorpay_signature: string
+}
+
+interface RazorpayInstance {
+  open: () => void
+  on: (event: string, cb: (res: unknown) => void) => void
+}
+
+interface RazorpayWindow extends Window {
+  Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance
+}
+
+let razorpayScriptPromise: Promise<void> | null = null
+
+const loadRazorpayScript = (): Promise<void> => {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Razorpay requires a browser window.'))
+  }
+  if ((window as RazorpayWindow).Razorpay) {
+    return Promise.resolve()
+  }
+  if (!razorpayScriptPromise) {
+    razorpayScriptPromise = new Promise<void>((resolve, reject) => {
+      const script = document.createElement('script')
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+      script.async = true
+      script.onload = () => resolve()
+      script.onerror = () => {
+        razorpayScriptPromise = null
+        reject(new Error('Failed to load Razorpay Checkout SDK.'))
+      }
+      document.body.appendChild(script)
+    })
+  }
+  return razorpayScriptPromise
+}
+
 export interface CheckoutFormContextProps {
   checkout: schemas['CheckoutPublic']
   form: UseFormReturn<schemas['CheckoutUpdatePublic']>
@@ -63,7 +103,7 @@ export interface CheckoutFormContextProps {
     data: schemas['CheckoutUpdatePublic'],
   ) => Promise<schemas['CheckoutPublic']>
   confirm: (
-    data: schemas['CheckoutConfirmStripe'],
+    data: schemas['CheckoutConfirm'],
     stripe: Stripe | null,
     elements: StripeElements | null,
   ) => Promise<schemas['CheckoutPublicConfirmed']>
@@ -84,6 +124,7 @@ export const CheckoutFormProvider = ({
     checkout,
     update: updateOuter,
     confirm: confirmOuter,
+    prepareRazorpayOrder,
     cancelPayment,
   } = useCheckout()
   const t = useTranslations(locale)
@@ -218,10 +259,10 @@ export const CheckoutFormProvider = ({
 
   const _confirm = useCallback(
     async (
-      checkoutConfirmStripe: schemas['CheckoutConfirmStripe'],
+      checkoutConfirm: schemas['CheckoutConfirm'],
     ): Promise<schemas['CheckoutPublicConfirmed']> => {
       await lastUpdateRef.current.catch(() => {})
-      const { ok, value, error } = await confirmOuter(checkoutConfirmStripe)
+      const { ok, value, error } = await confirmOuter(checkoutConfirm)
 
       if (ok) {
         return value
@@ -259,7 +300,7 @@ export const CheckoutFormProvider = ({
 
   const confirm = useCallback(
     async (
-      data: schemas['CheckoutConfirmStripe'],
+      data: schemas['CheckoutConfirm'],
       stripe: Stripe | null,
       elements: StripeElements | null,
     ): Promise<schemas['CheckoutPublicConfirmed']> => {
@@ -274,6 +315,131 @@ export const CheckoutFormProvider = ({
         } finally {
           setLoading(false)
         }
+      }
+
+      if (checkout.payment_processor === 'razorpay') {
+        if (!prepareRazorpayOrder) {
+          setLoading(false)
+          throw new Error('Razorpay order endpoint is not available')
+        }
+        setLoadingLabel(t('checkout.loading.processingPayment'))
+        await lastUpdateRef.current.catch(() => {})
+        const prepResult = await prepareRazorpayOrder(data)
+        if (!prepResult.ok) {
+          setLoading(false)
+          const prepError = prepResult.error
+          if (prepError) {
+            if (
+              prepError.error === 'RepalisRequestValidationError' ||
+              prepError.error === 'RequestValidationError'
+            ) {
+              setValidationErrors(prepError.detail, setError)
+            } else {
+              setError('root', { message: String(prepError.detail) })
+            }
+            throw shownToBuyer(prepError)
+          }
+          throw new Error('Failed to initialize Razorpay payment')
+        }
+
+        const preparedCheckout = prepResult.value
+        const meta = preparedCheckout.payment_processor_metadata as Record<
+          string,
+          unknown
+        >
+        const orderId = String(meta.order_id ?? '')
+        const keyId = String(meta.key_id ?? '')
+        if (!orderId || !keyId) {
+          const msg = 'Razorpay order credentials were not returned.'
+          setError('root', { message: msg })
+          setLoading(false)
+          throw shownToBuyer(new Error(msg))
+        }
+
+        try {
+          await loadRazorpayScript()
+        } catch (err) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : 'Failed to load Razorpay Checkout.'
+          setError('root', { message: msg })
+          setLoading(false)
+          throw shownToBuyer(new Error(msg))
+        }
+
+        const RazorpayCtor = (window as RazorpayWindow).Razorpay
+        if (!RazorpayCtor) {
+          const msg = 'Razorpay Checkout SDK unavailable.'
+          setError('root', { message: msg })
+          setLoading(false)
+          throw shownToBuyer(new Error(msg))
+        }
+
+        return await new Promise<schemas['CheckoutPublicConfirmed']>(
+          (resolve, reject) => {
+            let settled = false
+            const instance = new RazorpayCtor({
+              key: keyId,
+              amount: Number(meta.order_amount ?? preparedCheckout.total_amount),
+              currency: String(
+                meta.order_currency ?? preparedCheckout.currency,
+              ).toUpperCase(),
+              name: preparedCheckout.organization.name,
+              description:
+                preparedCheckout.product?.name ?? 'Repalis Checkout Order',
+              order_id: orderId,
+              prefill: {
+                name: data.customer_name ?? preparedCheckout.customer_name ?? '',
+                email:
+                  data.customer_email ?? preparedCheckout.customer_email ?? '',
+              },
+              theme: { color: '#6366f1' },
+              handler: async (rzpResponse: RazorpayHandlerResponse) => {
+                settled = true
+                try {
+                  const confirmed = await _confirm({
+                    ...data,
+                    razorpay_order_id: rzpResponse.razorpay_order_id,
+                    razorpay_payment_id: rzpResponse.razorpay_payment_id,
+                    razorpay_signature: rzpResponse.razorpay_signature,
+                  })
+                  setLoadingLabel(t('checkout.loading.paymentSuccessful'))
+                  setLoading(false)
+                  resolve(confirmed)
+                } catch (err) {
+                  setLoading(false)
+                  reject(err)
+                }
+              },
+              modal: {
+                ondismiss: () => {
+                  if (!settled) {
+                    const msg = t('checkout.loading.paymentNotCompleted')
+                    setLoading(false)
+                    setError('root', { message: msg })
+                    reject(shownToBuyer(new Error(msg)))
+                  }
+                },
+              },
+            })
+            instance.on('payment.failed', (failure: unknown) => {
+              if (!settled) {
+                settled = true
+                const desc =
+                  (
+                    failure as {
+                      error?: { description?: string }
+                    }
+                  )?.error?.description || 'Razorpay payment failed.'
+                setLoading(false)
+                setError('root', { message: desc })
+                reject(shownToBuyer(new Error(desc)))
+              }
+            })
+            instance.open()
+          },
+        )
       }
 
       if (!stripe || !elements) {
@@ -379,7 +545,15 @@ export const CheckoutFormProvider = ({
       setLoading(false)
       return updatedCheckout
     },
-    [checkout, setError, _confirm, t, setTrialUnavailable, cancelPayment],
+    [
+      checkout,
+      setError,
+      _confirm,
+      prepareRazorpayOrder,
+      t,
+      setTrialUnavailable,
+      cancelPayment,
+    ],
   )
 
   return (

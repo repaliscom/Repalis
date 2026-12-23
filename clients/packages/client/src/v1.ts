@@ -1724,6 +1724,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/checkouts/client/{client_secret}/razorpay-order': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Prepare Razorpay Order for Checkout Session
+     * @description Create or refresh a Razorpay Order for an open Razorpay checkout session.
+     */
+    post: operations['checkouts:client_prepare_razorpay_order']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/subscriptions/': {
     parameters: {
       query?: never
@@ -15219,6 +15239,88 @@ export interface components {
     CheckoutConfirm:
       | components['schemas']['CheckoutConfirmStripe']
       | components['schemas']['CheckoutConfirmSharedPaymentToken']
+      | components['schemas']['CheckoutConfirmRazorpay']
+    /**
+     * CheckoutConfirmRazorpay
+     * @description Confirm a checkout session using a completed Razorpay payment.
+     */
+    CheckoutConfirmRazorpay: {
+      /**
+       * Custom Field Data
+       * @description Key-value object storing custom field values.
+       */
+      custom_field_data?: {
+        [key: string]: string | number | boolean | null
+      }
+      /**
+       * Product Id
+       * Format: uuid4
+       * @description ID of the product to checkout. Must be present in the checkout's product list.
+       */
+      product_id?: string
+      /**
+       * Amount
+       * @description Amount in cents, before discounts and taxes. Only useful for custom prices, it'll be ignored for fixed and free prices.
+       */
+      amount?: number
+      /**
+       * Seats
+       * @description Number of seats for seat-based pricing.
+       */
+      seats?: number
+      /**
+       * Units
+       * @description Number of units for unit-based pricing.
+       */
+      units?: number
+      /** Is Business Customer */
+      is_business_customer?: boolean
+      /** Customer Name */
+      customer_name?: string | null
+      /** Customer Email */
+      customer_email?: string | null
+      /** Customer Billing Name */
+      customer_billing_name?: string | null
+      /** @description Billing address of the customer. */
+      customer_billing_address?: components['schemas']['AddressInput']
+      /** Customer Tax Id */
+      customer_tax_id?: string | null
+      /** Locale */
+      locale?: string | null
+      /** @description Switch to a different enabled payment processor before confirming. */
+      payment_processor?: components['schemas']['PaymentProcessor']
+      /**
+       * Payment Method Type
+       * @description Payment method type selected by the customer in the checkout form, e.g. `card`, `apple_pay` or `upi`.
+       */
+      payment_method_type?: string | null
+      /**
+       * Discount Code
+       * @description Discount code to apply to the checkout.
+       */
+      discount_code?: string | null
+      /**
+       * Allow Trial
+       * @description Disable the trial period for the checkout session. It's mainly useful when the trial is blocked because the customer already redeemed one.
+       * @constant
+       */
+      allow_trial?: false
+      /**
+       * Razorpay Order Id
+       * @description ID of the Razorpay Order prepared for this checkout (`order_...`).
+       */
+      razorpay_order_id: string
+      /**
+       * Razorpay Payment Id
+       * @description ID of the captured Razorpay payment (`pay_...`).
+       */
+      razorpay_payment_id: string
+      /**
+       * Razorpay Signature
+       * @description HMAC-SHA256 signature proving payment completion.
+       */
+      razorpay_signature: string
+    }
     /**
      * CheckoutConfirmSharedPaymentToken
      * @description Confirm a checkout session using a Stripe shared payment token granted by an agent.
@@ -15268,6 +15370,8 @@ export interface components {
       customer_tax_id?: string | null
       /** Locale */
       locale?: string | null
+      /** @description Switch to a different enabled payment processor before confirming. */
+      payment_processor?: components['schemas']['PaymentProcessor']
       /**
        * Payment Method Type
        * @description Payment method type selected by the customer in the checkout form, e.g. `card`, `apple_pay` or `upi`.
@@ -15337,6 +15441,8 @@ export interface components {
       customer_tax_id?: string | null
       /** Locale */
       locale?: string | null
+      /** @description Switch to a different enabled payment processor before confirming. */
+      payment_processor?: components['schemas']['PaymentProcessor']
       /**
        * Payment Method Type
        * @description Payment method type selected by the customer in the checkout form, e.g. `card`, `apple_pay` or `upi`.
@@ -17214,6 +17320,8 @@ export interface components {
       customer_tax_id?: string | null
       /** Locale */
       locale?: string | null
+      /** @description Switch to a different enabled payment processor before confirming. */
+      payment_processor?: components['schemas']['PaymentProcessor']
       /**
        * Payment Method Type
        * @description Payment method type selected by the customer in the checkout form, e.g. `card`, `apple_pay` or `upi`.
@@ -35278,7 +35386,7 @@ export interface components {
      * PaymentProcessor
      * @enum {string}
      */
-    PaymentProcessor: 'stripe'
+    PaymentProcessor: 'stripe' | 'razorpay'
     /**
      * PaymentSortProperty
      * @enum {string}
@@ -35937,7 +36045,7 @@ export interface components {
      * @description Supported payment or payout processors, i.e rails for transactions.
      * @enum {string}
      */
-    Processor: 'stripe' | 'manual'
+    Processor: 'stripe' | 'razorpay' | 'manual'
     /**
      * Product
      * @description A product.
@@ -51631,6 +51739,87 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Checkout session not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description The checkout session is being processed. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CheckoutLocked']
+        }
+      }
+      /** @description The checkout session is expired. */
+      410: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ExpiredCheckoutError']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'checkouts:client_prepare_razorpay_order': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The checkout session client secret. */
+        client_secret: string
+      }
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['CheckoutUpdatePublic'] | null
+      }
+    }
+    responses: {
+      /** @description Razorpay order created and attached to checkout metadata. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CheckoutPublic']
+        }
+      }
+      /** @description The payment failed. */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaymentError']
+        }
+      }
+      /** @description The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CheckoutForbiddenError']
         }
       }
       /** @description Checkout session not found. */
@@ -77723,7 +77912,7 @@ export const paymentMethodAssessmentValues: ReadonlyArray<
 > = ['copyable', 'india_card', 'paypal', 'not_copyable', 'missing']
 export const paymentProcessorValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['PaymentProcessor']
-> = ['stripe']
+> = ['stripe', 'razorpay']
 export const paymentSortPropertyValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['PaymentSortProperty']
 > = [
@@ -77942,7 +78131,7 @@ export const presentmentCurrencyValues: ReadonlyArray<
 ]
 export const processorValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['Processor']
-> = ['stripe', 'manual']
+> = ['stripe', 'razorpay', 'manual']
 export const productBillingTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['ProductBillingType']
 > = ['one_time', 'recurring']

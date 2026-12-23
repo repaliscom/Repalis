@@ -78,7 +78,7 @@ interface BaseCheckoutFormProps {
   form: UseFormReturn<schemas['CheckoutUpdatePublic']>
   checkout: schemas['CheckoutPublic']
   confirm: (
-    data: schemas['CheckoutConfirmStripe'],
+    data: schemas['CheckoutConfirm'],
   ) => Promise<schemas['CheckoutPublicConfirmed']>
   update: (
     data: schemas['CheckoutUpdatePublic'],
@@ -397,6 +397,59 @@ const BaseCheckoutForm = ({
                   </FormItem>
                 )}
               />
+
+              {(() => {
+                const rawProcessors =
+                  checkout.payment_processor_metadata
+                    .available_payment_processors
+                const availableProcessors =
+                  typeof rawProcessors === 'string' && rawProcessors.length > 0
+                    ? (rawProcessors
+                        .split(',')
+                        .filter(Boolean) as schemas['PaymentProcessor'][])
+                    : []
+                if (
+                  !checkout.is_payment_form_required ||
+                  availableProcessors.length <= 1
+                ) {
+                  return null
+                }
+                return (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-gray-500 dark:text-neutral-400">
+                      Payment Gateway
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {availableProcessors.map((processor) => {
+                        const isSelected =
+                          checkout.payment_processor === processor
+                        const label =
+                          processor === 'razorpay'
+                            ? 'Razorpay (UPI / Cards / NetBanking)'
+                            : 'Stripe (Cards / Apple & Google Pay)'
+                        return (
+                          <button
+                            key={processor}
+                            type="button"
+                            disabled={loading || isUpdatePending}
+                            onClick={() =>
+                              update({ payment_processor: processor })
+                            }
+                            className={cn(
+                              'rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors',
+                              isSelected
+                                ? 'border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                                : 'border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700',
+                            )}
+                          >
+                            {label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })()}
 
               {children}
 
@@ -871,7 +924,7 @@ interface CheckoutFormProps {
     data: schemas['CheckoutUpdatePublic'],
   ) => Promise<schemas['CheckoutPublic']>
   confirm: (
-    data: schemas['CheckoutConfirmStripe'],
+    data: schemas['CheckoutConfirm'],
     stripe: Stripe | null,
     elements: StripeElements | null,
   ) => Promise<schemas['CheckoutPublicConfirmed']>
@@ -1062,6 +1115,30 @@ const StripeCheckoutForm = (props: CheckoutFormProps) => {
   )
 }
 
+const RazorpayCheckoutForm = (props: CheckoutFormProps) => {
+  const { checkout, confirm } = props
+  return (
+    <BaseCheckoutForm
+      {...props}
+      confirm={(data) => confirm(data, null, null)}
+      isPaymentFormReady={true}
+      isPaymentFormComplete={true}
+    >
+      {checkout.is_payment_form_required && (
+        <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300">
+          <div className="font-medium text-gray-900 dark:text-white">
+            Pay securely via Razorpay
+          </div>
+          <p className="mt-1">
+            Supports UPI, Debit/Credit Cards, NetBanking, and Wallets. Click pay
+            below to open Razorpay Checkout.
+          </p>
+        </div>
+      )}
+    </BaseCheckoutForm>
+  )
+}
+
 const DummyCheckoutForm = (props: CheckoutFormProps) => {
   const { checkout, disabled } = props
   return (
@@ -1085,6 +1162,9 @@ const CheckoutForm = (props: CheckoutFormProps) => {
 
   if (payment_processor === 'stripe') {
     return <StripeCheckoutForm {...props} />
+  }
+  if (payment_processor === 'razorpay') {
+    return <RazorpayCheckoutForm {...props} />
   }
   return <DummyCheckoutForm {...props} />
 }

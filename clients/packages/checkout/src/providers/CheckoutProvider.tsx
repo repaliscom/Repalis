@@ -183,6 +183,38 @@ const checkoutsClientCancelPayment = async (
   }
 }
 
+const checkoutsClientPrepareRazorpayOrder = async (
+  api: Client,
+  path: operations['checkouts:client_prepare_razorpay_order']['parameters']['path'],
+  body?: schemas['CheckoutUpdatePublic'],
+): Promise<Result<'checkouts:client_prepare_razorpay_order'>> => {
+  try {
+    const checkout = await unwrap(
+      api.POST('/v1/checkouts/client/{client_secret}/razorpay-order', {
+        params: { path },
+        body,
+      }),
+    )
+
+    return {
+      ok: true,
+      value: checkout,
+    } as Result<'checkouts:client_prepare_razorpay_order'>
+  } catch (error) {
+    if (error instanceof ClientResponseError) {
+      return {
+        ok: false,
+        error:
+          error.error as ErrorResponse<'checkouts:client_prepare_razorpay_order'>,
+      } as Result<'checkouts:client_prepare_razorpay_order'>
+    }
+    return {
+      ok: false,
+      error: null,
+    } as Result<'checkouts:client_prepare_razorpay_order'>
+  }
+}
+
 const stub = (): never => {
   throw new Error('You forgot to wrap your component in <CheckoutProvider>.')
 }
@@ -194,8 +226,11 @@ export interface CheckoutContextProps {
     data: schemas['CheckoutUpdatePublic'],
   ) => Promise<Result<'checkouts:client_update'>>
   confirm: (
-    data: schemas['CheckoutConfirmStripe'],
+    data: schemas['CheckoutConfirm'],
   ) => Promise<Result<'checkouts:client_confirm'>>
+  prepareRazorpayOrder?: (
+    data?: schemas['CheckoutUpdatePublic'],
+  ) => Promise<Result<'checkouts:client_prepare_razorpay_order'>>
   cancelPayment: () => Promise<Result<'checkouts:client_cancel_payment'>>
   client: Client
 }
@@ -294,8 +329,25 @@ export const CheckoutProvider = ({
   )
 
   const confirm = useCallback(
-    async (data: schemas['CheckoutConfirmStripe']) => {
+    async (data: schemas['CheckoutConfirm']) => {
       const result = await checkoutsClientConfirm(
+        client,
+        { client_secret: clientSecret },
+        data,
+      )
+
+      if (result.ok) {
+        setCheckout(result.value)
+      }
+
+      return result
+    },
+    [client, clientSecret],
+  )
+
+  const prepareRazorpayOrder = useCallback(
+    async (data?: schemas['CheckoutUpdatePublic']) => {
+      const result = await checkoutsClientPrepareRazorpayOrder(
         client,
         { client_secret: clientSecret },
         data,
@@ -333,6 +385,7 @@ export const CheckoutProvider = ({
         refresh,
         update,
         confirm,
+        prepareRazorpayOrder,
         cancelPayment,
         client,
       }}

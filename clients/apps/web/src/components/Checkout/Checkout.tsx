@@ -70,18 +70,18 @@ const PaymentNotReadyBanner = ({
       description={
         isTestMode ? (
           <>
-            <p>
+            <span className="block">
               You can test checkout with free products or 100% discount orders.
-            </p>
+            </span>
             {isOrganizationMember && (
-              <p>
+              <span className="mt-1 block">
                 <Link
                   href={`/dashboard/${organizationSlug}/finance/account`}
                   className="font-medium underline hover:no-underline"
                 >
                   Find out why
                 </Link>
-              </p>
+              </span>
             )}
           </>
         ) : (
