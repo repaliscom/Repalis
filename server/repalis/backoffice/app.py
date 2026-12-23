@@ -17,11 +17,13 @@ from .benefits.endpoints import router as benefits_router
 from .components import status_badge
 from .customers.endpoints import router as customers_router
 from .dependencies import get_admin
+from .earnings.endpoints import router as earnings_router
 from .email_logs.endpoints import router as email_logs_router
 from .exception_handlers import backoffice_repalis_exception_handler
 from .external_events.endpoints import router as external_events_router
 from .feedbacks.endpoints import router as feedbacks_router
 from .files.endpoints import router as files_router
+from .gateways.endpoints import router as gateways_router
 from .impersonation.endpoints import router as impersonation_router
 from .layout import layout
 from .merchant_migrations.endpoints import router as merchant_migrations_router
@@ -79,6 +81,8 @@ protected_router.include_router(external_events_router, prefix="/external-events
 protected_router.include_router(tasks_router, prefix="/tasks")
 protected_router.include_router(subscriptions_router, prefix="/subscriptions")
 protected_router.include_router(orders_router, prefix="/orders")
+protected_router.include_router(earnings_router, prefix="/earnings")
+protected_router.include_router(gateways_router, prefix="/gateways")
 protected_router.include_router(payouts_router, prefix="/payouts")
 protected_router.include_router(payout_accounts_router, prefix="/payout-accounts")
 protected_router.include_router(impersonation_router, prefix="/impersonation")
@@ -107,7 +111,9 @@ async def index(
 ) -> None:
     org_count = (
         await session.scalar(
-            select(func.count()).select_from(Organization).where(Organization.deleted_at.is_(None))
+            select(func.count())
+            .select_from(Organization)
+            .where(Organization.deleted_at.is_(None))
         )
         or 0
     )
@@ -175,7 +181,9 @@ async def index(
                         "Organizations", str(request.url_for("organizations:list"))
                     )
                     with tag.div(classes="flex items-baseline gap-2.5"):
-                        with tag.span(classes="text-3xl font-normal tracking-tight tabular-nums"):
+                        with tag.span(
+                            classes="text-3xl font-normal tracking-tight tabular-nums"
+                        ):
                             text(str(org_count))
                         with tag.span(classes="text-xs text-base-content/50"):
                             text(f"{review_count} in review")
@@ -192,7 +200,9 @@ async def index(
                                 ),
                                 classes="flex items-center justify-between py-2 text-xs hover:text-base-content text-base-content/80 transition-colors",
                             ):
-                                with tag.span(classes="font-medium truncate max-w-[160px]"):
+                                with tag.span(
+                                    classes="font-medium truncate max-w-[160px]"
+                                ):
                                     text(org.name)
                                 with status_badge(org.status):
                                     pass
@@ -203,7 +213,9 @@ async def index(
                 ):
                     _overview_card_header("Orders", str(request.url_for("orders:list")))
                     with tag.div(classes="flex items-baseline gap-2.5"):
-                        with tag.span(classes="text-3xl font-normal tracking-tight tabular-nums"):
+                        with tag.span(
+                            classes="text-3xl font-normal tracking-tight tabular-nums"
+                        ):
                             text(str(order_count))
                         with tag.span(classes="text-xs text-base-content/50"):
                             text("total orders")
@@ -213,14 +225,16 @@ async def index(
                                 text("No orders yet")
                         for order in recent_orders:
                             with tag.a(
-                                href=str(
-                                    request.url_for("orders:get", id=order.id)
-                                ),
+                                href=str(request.url_for("orders:get", id=order.id)),
                                 classes="flex items-center justify-between py-2 text-xs hover:text-base-content text-base-content/80 transition-colors",
                             ):
                                 with tag.span(classes="truncate max-w-[160px]"):
                                     text(
-                                        (order.customer.email if order.customer else None)
+                                        (
+                                            order.customer.email
+                                            if order.customer
+                                            else None
+                                        )
                                         or str(order.id)
                                     )
                                 with tag.span(classes="font-mono text-base-content/60"):
@@ -235,7 +249,9 @@ async def index(
                     classes="rounded-2xl border border-base-200 bg-base-100 p-5 flex flex-col justify-between gap-4"
                 ):
                     with tag.div(classes="flex flex-col gap-4"):
-                        _overview_card_header("Users", str(request.url_for("users:list")))
+                        _overview_card_header(
+                            "Users", str(request.url_for("users:list"))
+                        )
                         with tag.div(classes="flex items-baseline gap-2.5"):
                             with tag.span(
                                 classes="text-3xl font-normal tracking-tight tabular-nums"

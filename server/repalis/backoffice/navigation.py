@@ -58,6 +58,18 @@ NAVIGATION = [
         section="Sales & Finance",
     ),
     navigation.NavigationItem(
+        "Earnings",
+        "earnings:index",
+        active_route_name_prefix="earnings:",
+        icon="icon-trending-up",
+    ),
+    navigation.NavigationItem(
+        "Gateways",
+        "gateways:list",
+        active_route_name_prefix="gateways:",
+        icon="icon-credit-card",
+    ),
+    navigation.NavigationItem(
         "Subscriptions",
         "subscriptions:list",
         active_route_name_prefix="subscriptions:",
