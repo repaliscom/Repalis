@@ -9,7 +9,6 @@ from repalis.config import settings
 from repalis.enums import PaymentProcessor
 from repalis.models.backoffice_user_session import BackofficeUserSession
 from repalis.payment_gateway.service import (
-    PaymentGatewayValidationError,
     payment_gateway as payment_gateway_service,
 )
 from repalis.postgres import AsyncSession, get_db_session
@@ -41,35 +40,72 @@ class TestBackofficeGateways:
     ) -> None:
         resp = await backoffice_client.get("/gateways/")
         assert resp.status_code == 200
-        assert "Active Payment Gateways" in resp.text
+        assert "Payment Gateways" in resp.text
         assert "Stripe" in resp.text
         assert "Razorpay" in resp.text
-        assert "Add API Keys" in resp.text
+        assert "Add Keys" in resp.text
+        assert "Activate" in resp.text
 
         gateways = await payment_gateway_service.list_gateways(session)
         assert [g.processor for g in gateways] == [
             PaymentProcessor.stripe,
             PaymentProcessor.razorpay,
         ]
-        assert gateways[0].is_enabled is True
-        assert gateways[0].is_default is True
+        assert gateways[0].is_enabled is False
+        assert gateways[0].is_default is False
+        assert gateways[1].is_enabled is False
+        assert gateways[1].is_default is False
 
-    async def test_cannot_disable_last_active_gateway(
+    async def test_can_deactivate_all_gateways_and_remove_only_active_keys(
         self,
         backoffice_client: httpx2.AsyncClient,
         session: AsyncSession,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
         monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "")
         monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "")
         await payment_gateway_service.ensure_seeded(session)
-        stripe_gw = await payment_gateway_service.get_by_processor(
-            session, PaymentProcessor.stripe
+        razorpay_gw = await payment_gateway_service.get_by_processor(
+            session, PaymentProcessor.razorpay
         )
-        assert stripe_gw is not None
+        assert razorpay_gw is not None
 
-        with pytest.raises(PaymentGatewayValidationError):
-            await payment_gateway_service.toggle(session, stripe_gw, enabled=False)
+        # Save keys: stays deactivated until explicitly activated
+        save_resp = await backoffice_client.post(
+            f"/gateways/{razorpay_gw.id}/credentials",
+            data={
+                "key_id": "rzp_test_only123",
+                "key_secret": "rzp_secret_only123",
+            },
+        )
+        assert save_resp.status_code == 303
+        await session.refresh(razorpay_gw)
+        assert razorpay_gw.is_enabled is False
+
+        # Activate Razorpay
+        await payment_gateway_service.toggle(session, razorpay_gw, enabled=True)
+        await session.refresh(razorpay_gw)
+        assert razorpay_gw.is_enabled is True
+
+        # Deactivate even though it is the only active gateway
+        deact_resp = await backoffice_client.post(
+            f"/gateways/{razorpay_gw.id}/toggle",
+            data={"enabled": "false"},
+        )
+        assert deact_resp.status_code == 303
+        await session.refresh(razorpay_gw)
+        assert razorpay_gw.is_enabled is False
+
+        # Activate again, then remove keys cleanly without .env fallback
+        await payment_gateway_service.toggle(session, razorpay_gw, enabled=True)
+        remove_resp = await backoffice_client.post(
+            f"/gateways/{razorpay_gw.id}/credentials/remove"
+        )
+        assert remove_resp.status_code == 303
+        await session.refresh(razorpay_gw)
+        assert razorpay_gw.credentials_encrypted is None
+        assert razorpay_gw.is_enabled is False
 
     async def test_enable_razorpay_set_default_and_toggle_via_http(
         self,
@@ -87,7 +123,14 @@ class TestBackofficeGateways:
         )
         assert razorpay_gw is not None
 
-        # Enable Razorpay
+        # Activate both Stripe and Razorpay, set Razorpay as default
+        stripe_gw = await payment_gateway_service.get_by_processor(
+            session, PaymentProcessor.stripe
+        )
+        assert stripe_gw is not None
+        await payment_gateway_service.toggle(session, stripe_gw, enabled=True)
+
+        # Activate Razorpay
         resp_enable = await backoffice_client.post(
             f"/gateways/{razorpay_gw.id}/toggle",
             data={"enabled": "true"},
@@ -144,7 +187,7 @@ class TestBackofficeGateways:
             f"/gateways/{razorpay_gw.id}/credentials"
         )
         assert modal_resp.status_code == 200
-        assert "Configure Razorpay API Keys" in modal_resp.text
+        assert "Razorpay API Keys" in modal_resp.text
 
         # Reject invalid prefix
         bad_save = await backoffice_client.post(
@@ -184,8 +227,7 @@ class TestBackofficeGateways:
         list_resp = await backoffice_client.get("/gateways/")
         assert list_resp.status_code == 200
         assert raw_secret not in list_resp.text
-        assert "Backoffice Keys" in list_resp.text
-        assert "Test Mode" in list_resp.text
+        assert "Test" in list_resp.text
 
         # Enable Razorpay now without touching .env
         enable_resp = await backoffice_client.post(

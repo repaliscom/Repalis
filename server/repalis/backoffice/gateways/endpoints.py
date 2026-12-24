@@ -29,14 +29,9 @@ from ..toast import add_toast
 _NOTICE_MESSAGES: dict[str, tuple[str, str]] = {
     "keys_saved": ("success", "API keys encrypted and saved."),
     "keys_removed": ("success", "Stored Backoffice API keys removed."),
-    "toggled": ("success", "Gateway status updated."),
+    "toggled": ("success", "Gateway activation status updated."),
     "default_updated": ("success", "Default gateway updated."),
-    "missing_keys": ("error", "Add valid API keys before enabling this gateway."),
-    "last_gateway": ("error", "At least one gateway must remain active."),
-    "last_gateway_keys": (
-        "error",
-        "Cannot remove keys from the only active gateway without .env fallback.",
-    ),
+    "missing_keys": ("error", "Add valid API keys before activating this gateway."),
 }
 
 
@@ -55,10 +50,22 @@ def _actor_label(admin_session: BackofficeUserSession) -> str:
     return "backoffice-admin"
 
 
-def _gateway_icon(processor: PaymentProcessor) -> str:
-    if processor == PaymentProcessor.razorpay:
-        return "icon-landmark"
-    return "icon-credit-card"
+def _render_gateway_logo(request: Request, processor: PaymentProcessor) -> None:
+    logo_file = (
+        "razorpay.svg" if processor == PaymentProcessor.razorpay else "stripe.svg"
+    )
+    logo_alt = (
+        "Razorpay" if processor == PaymentProcessor.razorpay else "Stripe"
+    )
+    with tag.div(
+        classes="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-base-200 bg-white shadow-xs"
+    ):
+        with tag.img(
+            src=str(request.url_for("static", path=logo_file)),
+            alt=logo_alt,
+            classes="h-5 w-5 object-contain",
+        ):
+            pass
 
 
 def _currency_summary(currencies: list[Any]) -> str:
@@ -180,7 +187,6 @@ async def list_gateways(
     session: AsyncSession = Depends(get_db_session),
 ) -> None:
     gateways = await payment_gateway_service.ensure_seeded(session)
-    enabled_count = sum(1 for g in gateways if g.is_enabled)
     notice_banner = _NOTICE_MESSAGES.get(notice) if notice else None
 
     with layout(
@@ -230,7 +236,6 @@ async def list_gateways(
                         gw.processor, effective_creds
                     )
                     has_db_creds = bool(db_creds)
-                    is_last_enabled = gw.is_enabled and enabled_count <= 1
                     fields = GATEWAY_CREDENTIAL_FIELDS[gw.processor]
 
                     dot_color = (
@@ -255,13 +260,7 @@ async def list_gateways(
                                 classes="flex items-start justify-between gap-4"
                             ):
                                 with tag.div(classes="flex items-center gap-3.5"):
-                                    with tag.div(
-                                        classes="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-base-200 bg-base-200/40"
-                                    ):
-                                        with tag.span(
-                                            classes=f"{_gateway_icon(gw.processor)} text-[18px] text-base-content/80"
-                                        ):
-                                            pass
+                                    _render_gateway_logo(request, gw.processor)
                                     with tag.div(classes="flex flex-col gap-0.5"):
                                         with tag.div(classes="flex items-center gap-2"):
                                             with tag.span(
@@ -359,19 +358,12 @@ async def list_gateways(
                                     request.url_for("gateways:toggle", gateway_id=gw.id)
                                 )
                                 target_enabled = "false" if gw.is_enabled else "true"
-                                is_btn_disabled = is_last_enabled or (
-                                    not gw.is_enabled and not configured
-                                )
+                                is_btn_disabled = not gw.is_enabled and not configured
                                 btn_attrs: dict[str, Any] = {
                                     "hx_post": toggle_url,
                                     "hx_vals": f'{{"enabled": "{target_enabled}"}}',
                                 }
-                                if is_last_enabled:
-                                    btn_attrs["disabled"] = True
-                                    btn_attrs["title"] = (
-                                        "At least one gateway must stay active."
-                                    )
-                                elif not gw.is_enabled and not configured:
+                                if is_btn_disabled:
                                     btn_attrs["disabled"] = True
                                     btn_attrs["title"] = "Add valid API keys first."
 
@@ -388,7 +380,7 @@ async def list_gateways(
                                     classes=btn_cls,
                                     **btn_attrs,
                                 ):
-                                    text("Disable" if gw.is_enabled else "Enable")
+                                    text("Deactivate" if gw.is_enabled else "Activate")
 
 
 @router.get("/{gateway_id}/credentials", name="gateways:credentials_edit")
@@ -468,15 +460,11 @@ async def credentials_remove(
     if gateway is None:
         raise HTTPException(status_code=404, detail="Payment gateway not found.")
 
-    try:
-        await payment_gateway_service.remove_credentials(
-            session,
-            gateway,
-            actor=_actor_label(admin_session),
-        )
-    except PaymentGatewayValidationError as exc:
-        await add_toast(request, exc.message, variant="error")
-        return _redirect_with_notice(request, "last_gateway_keys")
+    await payment_gateway_service.remove_credentials(
+        session,
+        gateway,
+        actor=_actor_label(admin_session),
+    )
 
     await add_toast(
         request,
@@ -510,11 +498,9 @@ async def toggle_gateway(
         )
     except PaymentGatewayValidationError as exc:
         await add_toast(request, exc.message, variant="error")
-        return _redirect_with_notice(
-            request, "missing_keys" if enabled else "last_gateway"
-        )
+        return _redirect_with_notice(request, "missing_keys")
 
-    state_word = "enabled" if updated.is_enabled else "disabled"
+    state_word = "activated" if updated.is_enabled else "deactivated"
     await add_toast(
         request,
         f"{updated.display_name} {state_word}.",

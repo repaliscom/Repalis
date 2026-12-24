@@ -98,8 +98,8 @@ DEFAULT_GATEWAY_SEEDS: tuple[_GatewaySeed, ...] = (
         processor=PaymentProcessor.stripe,
         display_name="Stripe",
         description="Global cards, Apple Pay, Google Pay, SEPA, and Express Connect seller payouts.",
-        is_enabled=True,
-        is_default=True,
+        is_enabled=False,
+        is_default=False,
         supported_currencies=(
             "usd",
             "eur",
@@ -255,16 +255,12 @@ class PaymentGatewayService:
             proc = seed.processor
             if proc in by_processor:
                 continue
-            is_enabled = seed.is_enabled
-            if proc == PaymentProcessor.razorpay:
-                is_enabled = self.is_configured(PaymentProcessor.razorpay)
-            has_default = any(g.is_default for g in existing + created)
             gateway = PaymentGateway(
                 processor=proc,
                 display_name=seed.display_name,
                 description=seed.description,
-                is_enabled=is_enabled,
-                is_default=seed.is_default and not has_default,
+                is_enabled=False,
+                is_default=False,
                 supported_currencies=list(seed.supported_currencies),
                 display_order=seed.display_order,
                 settings_metadata={},
@@ -379,15 +375,12 @@ class PaymentGatewayService:
             other_enabled = [
                 g for g in all_gateways if g.is_enabled and g.id != gateway.id
             ]
-            if not other_enabled:
-                raise PaymentGatewayValidationError(
-                    f"Cannot remove Backoffice keys for {gateway.display_name} while it is the only active gateway without .env fallback keys. Enable another gateway first."
-                )
             if gateway.is_default:
                 await repository.clear_default()
                 await session.flush()
-                other_enabled[0].is_default = True
-                session.add(other_enabled[0])
+                if other_enabled:
+                    other_enabled[0].is_default = True
+                    session.add(other_enabled[0])
             gateway.is_enabled = False
             gateway.is_default = False
 
@@ -419,14 +412,6 @@ class PaymentGatewayService:
             if not self.is_configured_with_creds(gateway.processor, effective):
                 raise PaymentGatewayValidationError(
                     self.missing_credentials_hint(gateway.processor)
-                )
-        else:
-            other_enabled = [
-                g for g in all_gateways if g.is_enabled and g.id != gateway.id
-            ]
-            if not other_enabled:
-                raise PaymentGatewayValidationError(
-                    "At least one payment gateway must remain enabled so buyers can complete checkout."
                 )
 
         new_is_default = gateway.is_default
@@ -467,7 +452,7 @@ class PaymentGatewayService:
     ) -> PaymentGateway:
         if not gateway.is_enabled:
             raise PaymentGatewayValidationError(
-                f"Enable {gateway.display_name} before setting it as the default gateway."
+                f"Activate {gateway.display_name} before setting it as the default gateway."
             )
 
         repository = PaymentGatewayRepository.from_session(session)
@@ -531,7 +516,7 @@ class PaymentGatewayService:
     ) -> bool:
         repository = PaymentGatewayRepository.from_session(session)
         if not await repository.has_any():
-            return processor == PaymentProcessor.stripe
+            return False
         gateway = await repository.get_by_processor(processor)
         return bool(gateway is not None and gateway.is_enabled)
 
