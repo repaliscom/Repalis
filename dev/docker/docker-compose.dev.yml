@@ -62,6 +62,7 @@ x-common-backend-env: &common-backend-env
   REPALIS_TINYBIRD_CLICKHOUSE_URL: http://tinybird:7182
   # OAuth insecure transport for development
   AUTHLIB_INSECURE_TRANSPORT: "true"
+  REPALIS_BACKOFFICE_DEVELOPMENT_MODE: "true"
   # Cloudflare Turnstile dummy always-pass secret. Public test credential, not a
   # real secret — set here so stale server/.env files still allow email login.
   REPALIS_TURNSTILE_SECRET: "1x0000000000000000000000000000000AA"

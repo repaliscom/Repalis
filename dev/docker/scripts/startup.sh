@@ -72,6 +72,16 @@ else
     echo "Email templates already built for ${ARCH}"
 fi
 
+# Build backoffice CSS and JS if missing (fresh clone)
+if [[ "${1:-api}" == "api" ]] && [[ ! -f "repalis/backoffice/static/styles.css" || ! -f "repalis/backoffice/static/scripts.js" ]]; then
+    echo "Building backoffice CSS and JS..."
+    export CI=true
+    export pnpm_config_store_dir=/root/.local/share/pnpm/store
+    pnpm -C repalis/backoffice install --frozen-lockfile
+    pnpm -C repalis/backoffice build
+    echo "Backoffice CSS and JS built"
+fi
+
 # Generate JWKS if not present
 if [[ ! -f ".jwks.json" ]]; then
     echo "Generating development JWKS..."
@@ -244,6 +254,14 @@ case "${1:-api}" in
             --port 8000 \
             --workers 1
         ;;
+    api-prod)
+        echo "Starting API server in PRODUCTION mode..."
+        echo "API will be available at http://localhost:8000"
+        exec uv run uvicorn repalis.app:app \
+            --host 0.0.0.0 \
+            --port 8000 \
+            --workers 2
+        ;;
     worker)
         echo "Starting background worker with hot-reload..."
         exec uv run dramatiq \
@@ -251,6 +269,15 @@ case "${1:-api}" in
             -t 1 \
             --queues high_priority medium_priority low_priority \
             --watch repalis \
+            -f repalis.worker.scheduler:start \
+            repalis.worker.run
+        ;;
+    worker-prod)
+        echo "Starting background worker in PRODUCTION mode..."
+        exec uv run dramatiq \
+            -p 2 \
+            -t 2 \
+            --queues high_priority medium_priority low_priority \
             -f repalis.worker.scheduler:start \
             repalis.worker.run
         ;;
